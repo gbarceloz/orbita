@@ -462,7 +462,7 @@ const faixa = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a)
 const cotas = { linhas: [...$('cotas').children], nomes: [...$('medidas').children], on: false };
 const letra = document.querySelector('.palco-letreiro');
 const vivoTexto = document.querySelector('.vivo-texto'); vivoTexto.id = 'vivo-texto';
-const notas = [...$('etiquetas').children].map((e) => ({ e, o: {}, x: 0, y: 0, k: 0 })); let fichaDe = -1; const IDS = Object.keys(FICHAS); // na ordem de chegada, a mesma do modelo
+const notas = [...$('etiquetas').children].map((e) => ({ e, o: {}, x: 0, y: 0, k: 0 })); let fichaDe = -1; const troca = { vez: -1, firme: 0, desde: 9 }; const IDS = Object.keys(FICHAS); // na ordem de chegada, a mesma do modelo
 let ultimo = 0, totalVisto = 0;
 
 function quadro(agora) {
@@ -548,19 +548,22 @@ function quadro(agora) {
   const nv = palco?.nave;
   if (x.perto && !parado) {
     if (palco?.inspeciona != null && (Math.abs(scrollY - palco.yInsp) > 110 || x.p > 0.88)) palco.inspeciona = null;
-    const T = Math.max(0, Math.min(1, (x.p - 0.4) / 0.47)) * 36.2, i = palco?.inspeciona ?? Math.min(IDS.length - 1, Math.floor(T)), F = FICHAS[IDS[i]], D = DETALHES[IDS[i]] ?? [];
-    if (i !== fichaDe) {
-      fichaDe = i; const e = $('ficha'); texto('f-ano', F[1]); texto('f-nome', F[0]); texto('f-texto', F[3]); texto('f-conta', `${i + 1} de ${IDS.length}`); for (const q of notas) q.k = 0;
+    const T = Math.max(0, Math.min(1, (x.p - 0.4) / 0.47)) * 36.2, vez = palco?.inspeciona ?? Math.min(IDS.length - 1, Math.floor(T));
+    // rolando depressa o texto não pisca: troca quando a vez se firma ou, no máximo, três vezes por segundo
+    if (vez !== troca.vez) { troca.vez = vez; troca.firme = 0; } troca.firme += dt; troca.desde += dt;
+    const muda = vez !== fichaDe && (fichaDe < 0 || troca.firme > 0.09 || troca.desde > 0.33), i = muda ? vez : fichaDe, F = FICHAS[IDS[i]], D = DETALHES[IDS[i]] ?? [];
+    if (muda) {
+      fichaDe = i; const calma = troca.desde > 0.6; troca.desde = 0; /* no meio de uma rolagem rápida só troca o texto, sem apagar */ const e = $('ficha'); texto('f-ano', F[1]); texto('f-nome', F[0]); texto('f-texto', F[3]); texto('f-conta', `${i + 1} de ${IDS.length}`); for (const q of notas) q.k = 0;
       D.forEach((d, j) => { notas[j].e.textContent = d[4]; }); notas.forEach((q) => { q.larg = q.e.offsetWidth; q.alt = q.e.offsetHeight; q.novo = true; });
-      e.classList.toggle('longo', F[1].length > 4); e.classList.remove('troca'); e.offsetWidth; e.classList.add('troca'); if (x.p > 0.4 && x.p < 0.87) som.nota(i % 8);
+      e.classList.toggle('longo', F[1].length > 4); e.classList.remove('troca'); if (calma) { e.offsetWidth; e.classList.add('troca'); } if (x.p > 0.4 && x.p < 0.87) som.nota(i % 8);
     }
     css($('ficha'), '--c', ((i + 1) / IDS.length).toFixed(3)); $('ficha').classList.toggle('perto', palco?.inspeciona != null);
     if (nv?.esquema) {
     // chamadas: cada detalhe da peça que está na vitrine (ou que a pessoa tocou) ganha um nome e uma linha até ele
-    const naV = T - i, visto = palco.inspeciona != null ? 1 : i === 0 ? 1 - faixa(0.6, 0.8, naV) : faixa(0.06, 0.16, naV) * (1 - faixa(0.5, 0.64, naV)), liga = faixa(0.39, 0.41, x.p) * (1 - faixa(0.868, 0.885, x.p)), A = innerHeight, W = innerWidth, largo = W > 900;
+    const visto = palco.inspeciona != null ? (i === palco.inspeciona ? palco.inspW ?? 0 : 0) : i === 0 ? (T < 1 ? 1 : 0) : nv.naVitrine(i), liga = faixa(0.39, 0.41, x.p) * (1 - faixa(0.868, 0.885, x.p)), A = innerHeight, W = innerWidth, largo = W > 900;
     const meio = (nv.onde(i, notas.c ??= {}), palco.naTela(notas.c.x, notas.c.y, notas.c.z, notas.m ??= {})), s2 = 1 - Math.exp(-dt * 10), teto = largo ? 100 : 78, chao = largo ? A - 100 : A * 0.53, esq = largo ? Math.min(W * 0.47, W * 0.0225 + 560) : 8, postas = [];
     notas.forEach((q, j) => {
-      const d = D[j], p3 = d && nv.ponto(d[0], d[1], d[2], d[3], q.p ??= {}); q.k += ((d && !p3.atras ? visto * liga : 0) - q.k) * (1 - Math.exp(-dt * 12)); q.e.style.opacity = Math.min(1, q.k * 1.6).toFixed(3); if (!d || q.k < 0.01) return;
+      const d = D[j], p3 = d && nv.ponto(d[0], d[1], d[2], d[3], q.p ??= {}); q.k += ((d && !p3.atras ? visto * liga : 0) - q.k) * (1 - Math.exp(-dt * 12)); q.k = Math.min(q.k, i ? visto : 1); q.e.style.opacity = Math.min(1, q.k * 1.6).toFixed(3); if (!d || q.k < 0.01) return;
       palco.naTela(p3.x, p3.y, p3.z, q.o);
       const dx0 = q.o.x - meio.x, dy0 = q.o.y - meio.y, n = Math.hypot(dx0, dy0) || 1, lon = largo ? 92 : 46, dir = q.novo ? (q.dir = dx0 >= 0 ? 1 : -1) : dx0 * q.dir < -70 ? (q.dir = -q.dir) : q.dir; // só troca de lado quando o ponto passa bem do meio
       let tx = Math.min(W - q.larg - 10, Math.max(esq, q.o.x + dir * lon - (dir < 0 ? q.larg : 0))), ty = Math.min(chao - q.alt, Math.max(teto, q.o.y + (dy0 / n || -1) * lon * 0.9 - q.alt / 2));

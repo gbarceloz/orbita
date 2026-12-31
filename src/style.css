@@ -162,8 +162,8 @@ main { position: relative; z-index: 1; }
 .ficha h2 { font-size: clamp(28px, 3.3vw, 56px); }
 .ficha .quantas { display: grid; grid-template-columns: auto minmax(60px, 170px); align-items: center; gap: 14px; font-size: 15px; color: var(--lilas); font-variant-numeric: tabular-nums; margin-top: 6px; }
 .ficha .quantas i { height: 3px; border-radius: 2px; background: linear-gradient(90deg, var(--pessego) calc(var(--c, 0) * 100%), #ffffff24 0); }
-.ficha.troca :is(.numero, h2, #f-texto) { animation: ficha .55s var(--sai) backwards; } .ficha.troca h2 { animation-delay: .05s; } .ficha.troca #f-texto { animation-delay: .1s; }
-@keyframes ficha { from { opacity: 0; translate: 0 18px; } }
+.ficha.troca :is(.numero, h2, #f-texto) { animation: ficha .42s var(--sai) backwards; } .ficha.troca h2 { animation-delay: .05s; } .ficha.troca #f-texto { animation-delay: .1s; }
+@keyframes ficha { from { opacity: .1; translate: 0 14px; } }
 
 /* ---------- sombra */
 .visto { position: absolute; right: var(--lado); top: 104px; width: 160px; height: 160px; border-radius: 50%; background: radial-gradient(circle at 50% 120%, #7a5560, #2a3566 45%, #0d1534); box-shadow: 0 0 0 1px #ffffff30, 0 0 0 9px #ffffff0a; opacity: var(--k, 0); overflow: hidden; }

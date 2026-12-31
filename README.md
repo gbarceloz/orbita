@@ -58,7 +58,7 @@ node scripts/luz-da-estacao.mjs      # calcula a luz em C++ e grava public/model
 
 ## As camadas em C++
 
-A pasta `cpp/` vira `public/motor.wasm` (WebAssembly com SIMD, 27 KB). `src/motor.js` faz a ponte; a página, o C++ e a placa de vídeo leem a mesma memória. Se o navegador não aceitar o módulo, `motor.pronto` fica falso e o site segue só com JavaScript.
+A pasta `cpp/` vira `public/motor.wasm` (WebAssembly com SIMD, 29 KB). `src/motor.js` faz a ponte; a página, o C++ e a placa de vídeo leem a mesma memória. Se o navegador não aceitar o módulo, `motor.pronto` fica falso e o site segue só com JavaScript.
 
 | Arquivo | O que calcula |
 | --- | --- |
@@ -68,7 +68,7 @@ A pasta `cpp/` vira `public/motor.wasm` (WebAssembly com SIMD, 27 KB). `src/moto
 | `poeira.cpp` | os grãos do letreiro final |
 | `corpos.cpp` | a bola e os confetes |
 | `tracos.cpp` | acha as quinas do modelo e emenda em traços, para o desenho se fazer ao longo da linha |
-| `montagem.cpp` | leva cada peça da vitrine ao encaixe e desvia do cursor |
+| `montagem.cpp` | o ritmo da montagem: a rolagem escolhe a peça, e ela entra, gira e encaixa no próprio tempo |
 | `ferramentas/oclusao.cpp` | roda fora do navegador: mede a luz ambiente em cada vértice da Estação (`node scripts/luz-da-estacao.mjs`) |
 
 O `.wasm` pronto fica no repositório, porque a hospedagem não tem compilador. Depois de mudar um `.cpp`:

@@ -27,7 +27,7 @@ export async function criarEstacaoDePerto(render, leve) {
   const ultimo = grupos.length - 2; // o último grupo é o foguete
   let ac = null; grupos.forEach((g, i) => { if (i > ultimo) return; ac = ac ? { min: ac.min.map((a, e) => Math.min(a, g.min[e])), max: ac.max.map((a, e) => Math.max(a, g.max[e])) } : { min: [...g.min], max: [...g.max] }; g.ate = { min: [...ac.min], max: [...ac.max] }; });
   const M = motor.pronto ? motor.f(motor.c.mon_pecas(), 128 * 16) : null, S = motor.pronto ? motor.f(motor.c.mon_saida(), 128 * 16) : null;
-  const Z = motor.pronto ? motor.f(motor.c.mon_vitrines(), 128 * 16) : null, vitr = [0, 0, 0], eixo = [0, 1, 0], mA = new THREE.Matrix4(), mB = new THREE.Matrix4(), qV = new THREE.Quaternion(), qI = new THREE.Quaternion(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), e3 = new THREE.Vector3(), iR = new THREE.Matrix4(), vV = new THREE.Vector3();
+  const Z = motor.pronto ? motor.f(motor.c.mon_vitrines(), 128 * 20) : null, PR = motor.pronto ? motor.f(motor.c.mon_progresso(), 128) : null, EX = motor.pronto ? motor.f(motor.c.mon_expresso(), 128) : null, vitr = [0, 0, 0], entra = [0, 0, 0], eixo = [0, 1, 0], mA = new THREE.Matrix4(), mB = new THREE.Matrix4(), qV = new THREE.Quaternion(), qI = new THREE.Quaternion(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), e3 = new THREE.Vector3(), iR = new THREE.Matrix4(), vV = new THREE.Vector3();
   // na vitrine, partes que ficam longe umas das outras são aproximadas até quase se tocarem
   for (const b of grupos) {
     const n = b.pecas, meio = (p) => p.max.map((a, e) => (a - p.min[e]) / 2); for (const p of n) p.junto = [...p.centro];
@@ -37,12 +37,12 @@ export async function criarEstacaoDePerto(render, leve) {
   }
   if (M) pecas.forEach((p, i) => {
     const g = grupos[p.grupo], a = p.grupo ? grupos[Math.min(p.grupo - 1, ultimo)].ate : null, meio = a ? a.min.map((q, e) => (q + a.max[e]) / 2) : [0, 0, 0], d = p.centro.map((q, e) => q - meio[e]); d[1] += 6; const L = Math.hypot(...d) || 1, longe = 42 + p.raio * 1.3, j = g.pecas.indexOf(p), n = g.pecas.length;
-    M.set([...p.centro, p.raio, ...d.map((q) => (q / L) * longe), p.grupo % 2 ? -1 : 1, p.grupo ? p.grupo - 0.1 + (n > 1 ? (j / n) * 0.06 : 0) : -9, n > 1 ? 1.04 : 1.08, p.grupo, 0, ...p.junto, 0], i * 16);
+    M.set([...p.centro, p.raio, ...d.map((q) => (q / L) * longe), p.grupo % 2 ? -1 : 1, n > 1 ? (j / n) * 0.12 : 0, 1, p.grupo, 0, ...p.junto, 0], i * 16);
   });
   // a viga P6 ficou anos em pé, em cima da Base Z1, e só em 2007 foi levada para a ponta: aqui também
-  const p6 = { muda: ordem.indexOf('harmony'), q0: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, -1, 0))), de: new THREE.Vector3(0, 5, -37.5), para: new THREE.Vector3(-7, 5.2, 0), m: new THREE.Matrix4(), k: 1, min: [-9, 5, -36], max: [-5, 19, 36] };
+  const p6 = { muda: ordem.indexOf('harmony'), q0: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, -1, 0))), de: new THREE.Vector3(0, 5, -37.5), para: new THREE.Vector3(-7, 5.2, 0), m: new THREE.Matrix4(), k: 1, anda: 0, min: [-9, 5, -36], max: [-5, 19, 36] };
   const ehP6 = (g) => g === 'p6' || g === 'asas_p6', vQ = new THREE.Quaternion(), vP = new THREE.Vector3(), vM = new THREE.Matrix4(), vN = new THREE.Matrix4(), UM = new THREE.Vector3(1, 1, 1);
-  const lugarP6 = (T) => { const k = p6.k = suave(p6.muda + 0.02, p6.muda + 0.5, T); vQ.identity().slerp(p6.q0, 1 - k); vP.copy(p6.para).lerp(p6.de, k); vP.y += Math.sin(Math.PI * k) * 26; p6.m.compose(vP, vQ, UM).multiply(vN.makeTranslation(-p6.de.x, -p6.de.y, -p6.de.z)); };
+  const lugarP6 = (T) => { const k = p6.k = T > 90 ? 1 : PR ? suave(0, 1, p6.anda) : suave(p6.muda + 0.02, p6.muda + 0.5, T); vQ.identity().slerp(p6.q0, 1 - k); vP.copy(p6.para).lerp(p6.de, k); vP.y += Math.sin(Math.PI * k) * 26; p6.m.compose(vP, vQ, UM).multiply(vN.makeTranslation(-p6.de.x, -p6.de.y, -p6.de.z)); };
   const canto = (b, e, c, lado) => { const v = lado ? b.max[e] : b.min[e]; return ehP6(b.id) ? (lado ? p6.max[e] : p6.min[e]) * (1 - p6.k) + v * p6.k : v; };
   const linhas = tracar(dados), esquema = M ? criarEsquema(render, { geo, linhas }, uni, leve) : null;
   if (esquema) raiz.add(esquema.grupo);
@@ -67,7 +67,7 @@ export async function criarEstacaoDePerto(render, leve) {
       lugarP6(m > 0 ? T + (1 - m) * 99 : 99);
       const s = this.cantos ??= new Float32Array((ultimo + 1) * 24), alvo = grupos[g], f = m * (1 - suave(0.62, 1, foguete)) * (T < 0.01 ? 1 : 0); let q = 0, ax = grupos[0].centro;
       for (let i = 0; i <= ultimo; i++) {
-        const b = grupos[i], k = i ? 1 - m * (1 - suave(0, 0.85, T - i + 0.15)) : 1;
+        const b = grupos[i], k = i ? 1 - m * (1 - (PR && m > 0 ? suave(0.12, 0.92, PR[i]) : suave(0, 0.85, T - i + 0.15))) : 1;
         for (let c = 0; c < 8; c++) for (let e = 0; e < 3; e++) {
           let v = canto(b, e, c, (c >> e) & 1); v = ax[e] + (v - ax[e]) * k;
           if (f > 0) { const r = (c >> e) & 1 ? [-6, 8, 8][e] : [-36, -8, -8][e]; v += (r - v) * f; }
@@ -90,6 +90,8 @@ export async function criarEstacaoDePerto(render, leve) {
       const [h, k, l] = p.centro, o = this.olhar.o, cx = poses[m] * h + poses[m + 1] * k + poses[m + 2] * l + poses[m + 3], cy = poses[m + 4] * h + poses[m + 5] * k + poses[m + 6] * l + poses[m + 7], cz = poses[m + 8] * h + poses[m + 9] * k + poses[m + 10] * l + poses[m + 11];
       out.atras = Math.hypot(out.x - o[0], out.y - o[1], out.z - o[2]) - Math.hypot(cx - o[0], cy - o[1], cz - o[2]) > 0.3 * Math.hypot(out.x - cx, out.y - cy, out.z - cz); return out;
     },
+    /** Quanto o grupo `g` está na vitrine agora (0..1). */
+    naVitrine: (g) => (PR ? (1 - EX[g]) * suave(0.26, 0.38, PR[g]) * (1 - suave(0.42, 0.52, PR[g])) : 0),
     tocada(o, d) {
       let melhor = null, nota = 1e9;
       pecas.forEach((p, i) => {
@@ -107,9 +109,13 @@ export async function criarEstacaoDePerto(render, leve) {
       campo.atualizar(gramado, altura, dt, t);
       if (esquema) {
         const U = esquema.U, ativo = varredura > 0; esquema.grupo.visible = ativo || grade > 0; for (const q of esquema.telas) q.visible = false;
-        U.uForca.value = ativo ? 1 : 0; U.uDes.value = tracado; U.uTracos.value = ativo ? tracos : 0; U.uFundo.value = fundo; U.uGrade.value = grade; U.uGuias.value = guias; U.uFoco.value = foco; U.uChega.value = tracado < 1 ? -9 + tracado * 9 : T;
+        U.uForca.value = ativo ? 1 : 0; U.uDes.value = tracado; U.uTracos.value = ativo ? tracos : 0; U.uFundo.value = fundo; U.uGrade.value = grade; U.uGuias.value = guias; U.uFoco.value = foco; U.uChega.value = tracado < 1 ? -9 + tracado * 9 : this.chegou ?? T;
         if (ativo) {
           const { o, d, f, v, cima, lado, tan, larg, perto, longe } = this.olhar;
+          // de quem é a vez: a rolagem escolhe, o tempo da montagem é dela mesma (cpp/montagem.cpp)
+          const vez = T >= ultimo + 0.9 ? ultimo + 1 : Math.floor(T), salta = !this.rodando || t - this.rodando > 0.6; this.rodando = t; this.vez = vez;
+          motor.c.mon_ritmo(ultimo + 1, vez, dt, vez > ultimo ? 2 : 1, salta ? 1 : 0);
+          const vai6 = vez >= p6.muda ? 1 : 0; p6.anda = salta ? vai6 : Math.min(1, Math.max(0, p6.anda + (vai6 ? 1 : -1) * dt / 1.5)); this.chegou = salta ? T : (this.chegou ?? T) + (vez - (this.chegou ?? T)) * (1 - Math.exp(-dt * 3));
           // vitrine: um ponto entre a câmera e a Estação em que a peça cabe folgada no espaço livre da tela
           lugarP6(T);
           const expor = (g, puxa, volta, recua) => {
@@ -121,18 +127,22 @@ export async function criarEstacaoDePerto(render, leve) {
             const caixa = (w) => { e1.fromArray(w).applyQuaternion(qI.copy(qV).invert()); return Math.abs(e1.x) * b.meia[0] + Math.abs(e1.y) * b.meia[1] + Math.abs(e1.z) * b.meia[2]; };
             const quer = Math.max(caixa(lado) / (larg * 0.86), caixa(cima) / (tan * 0.86)) + caixa(v) * 0.55, D = Math.min(longe * 0.8, Math.max(perto * 1.4 + b.raioV * 0.2, quer));
             for (let e = 0; e < 3; e++) { vitr[e] = o[e] + v[e] * D; eixo[e] = cima[e]; }
-            if (ehP6(b.id) && p6.k < 1) { qV.premultiply(qI.setFromRotationMatrix(p6.m).invert()); iR.copy(p6.m).invert(); vV.fromArray(vitr).applyMatrix4(iR).toArray(vitr); vV.fromArray(eixo).transformDirection(iR).toArray(eixo); }
+            if (ehP6(b.id) && p6.k < 1) { qV.premultiply(qI.setFromRotationMatrix(p6.m).invert()); vV.fromArray(entra).applyQuaternion(qI).toArray(entra); iR.copy(p6.m).invert(); vV.fromArray(vitr).applyMatrix4(iR).toArray(vitr); vV.fromArray(eixo).transformDirection(iR).toArray(eixo); }
+            const alt = larg * 3 < tan ? 1 : 0, lx = D * larg * (alt ? 3.4 : 2.7) + b.raioV * 0.5, ly = D * tan * 0.35 * (g % 2 ? 1 : -0.6); // entra pela direita da tela
+            for (let e = 0; e < 3; e++) entra[e] = lado[e] * lx + cima[e] * ly;
             if (recua > 0) for (let e = 0; e < 3; e++) vitr[e] += (b.centro[e] - vitr[e]) * recua;
-            Z.set([...b.centro, puxa, ...vitr, D / quer, ...eixo, 1, qV.x, qV.y, qV.z, qV.w], g * 16);
+            Z.set([...b.centro, puxa, ...vitr, D / quer, ...eixo, 1, qV.x, qV.y, qV.z, qV.w, ...entra, 0], g * 20);
           };
-          const at = Math.floor(T), { g: gi, w: wi, volta } = this.olhar.inspecao ?? { g: -1, w: 0, volta: 0 };
-          if (v) for (let g = Math.max(1, at - 1); g <= Math.min(ultimo, at + 1); g++) if (g !== gi || wi < 0.001) expor(g, 0, 0, suave(0, 0.6, wi));
-          if (v && gi >= 0 && T > gi + 0.98) { expor(gi, wi, volta, 0); this.olhar.antes = gi; }
-          motor.c.mon_passo(np, dt, T, 0, ...o, ...d, f, 9); poses.set(S.subarray(0, np * 16));
+          const { g: gi, w: wi, volta } = this.olhar.inspecao ?? { g: -1, w: 0, volta: 0 };
+          if (v) for (let g = 1; g <= ultimo; g++) if (PR[g] > 0 && PR[g] < 1 && (g !== gi || wi < 0.001)) expor(g, 0, 0, suave(0, 0.6, wi)); else if (g === vez && PR[g] <= 0) expor(g, 0, 0, 0);
+          if (v && gi >= 0 && PR[gi] >= 1) { expor(gi, wi, volta, 0); this.olhar.antes = gi; }
+          motor.c.mon_passo(np, dt, 0, ...o, ...d, f, 9); poses.set(S.subarray(0, np * 16));
           // o foguete traz a primeira peça: sobe, larga o estágio e abre a coifa
           const sobe = 1 - suave(0, 0.42, foguete) , larga = suave(0.45, 0.8, foguete), abre = suave(0.55, 0.95, foguete), forca = suave(0, 0.12, foguete) * (1 - suave(0.8, 1, foguete)), voo = -150 * sobe * sobe + Math.sin(t * 13) * 0.05 * (1 - sobe) * forca;
-          const naV = T - Math.floor(T + 0.1); U.uVitrine.value = T >= 0.9 && T < ultimo + 1 ? suave(-0.1, 0.02, naV) * (1 - suave(0.44, 0.68, naV)) : 0; U.uVitrine.value = Math.max(U.uVitrine.value, wi);
-          U.uRisco.value = forca * (1 - suave(0.5, 0.9, foguete));
+          // enquanto há peça na vitrine o resto recua, sem piscar a cada troca
+          let mostra = 0; for (let g = 1; g <= ultimo; g++) mostra = Math.max(mostra, (1 - EX[g]) * suave(0.02, 0.2, PR[g]) * (1 - suave(0.5, 0.78, PR[g])));
+          this.foca = (this.foca ?? 0) + (mostra - (this.foca ?? 0)) * (1 - Math.exp(-dt * 3.2)); U.uVitrine.value = Math.max(this.foca, wi);
+U.uRisco.value = forca * (1 - suave(0.5, 0.9, foguete));
           pecas.forEach((p, i) => {
             const m = i * 16;
             if (ehP6(p.g) && p6.k < 1) { const q = poses; vM.set(q[m], q[m + 1], q[m + 2], q[m + 3], q[m + 4], q[m + 5], q[m + 6], q[m + 7], q[m + 8], q[m + 9], q[m + 10], q[m + 11], 0, 0, 0, 1).premultiply(p6.m); const r = vM.elements; for (let l = 0; l < 3; l++) for (let c = 0; c < 4; c++) q[m + l * 4 + c] = r[c * 4 + l]; }
