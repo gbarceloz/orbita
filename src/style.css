@@ -317,6 +317,7 @@ footer h2 { font-size: 20px; color: var(--luz); margin-bottom: 10px; }
 /* interações */
 .graos .letreiro { color: transparent; background: none; -webkit-text-stroke: 0; filter: none; text-shadow: none; }
 .fim .tela, .enxame .tela, .trilha .tela, .bordo .tela, .sombra .tela, .ceu .tela { touch-action: pan-y; }
+.enxame .tela, .trilha .tela, .bordo .tela, .sombra .tela, .graos .fim .tela { pointer-events: auto; }
 .enxame .tela, .trilha .tela, .bordo .tela, .sombra .tela { cursor: grab; user-select: none; -webkit-user-select: none; }
 .enxame .tela:active, .trilha .tela:active, .bordo .tela:active, .sombra .tela:active { cursor: grabbing; }
 .ceu .tela { cursor: ew-resize; user-select: none; -webkit-user-select: none; }

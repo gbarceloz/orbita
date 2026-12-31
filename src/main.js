@@ -418,11 +418,11 @@ $('topo').addEventListener('focusin', () => $('topo').classList.remove('recolhe'
 let andou = 0;
 {
   let onde = null, ax = 0, ay = 0, visto = 0;
-  const cenaDe = (alvo) => alvo.closest?.('[data-cena]')?.dataset.cena, livre = (alvo) => !alvo.closest?.('a, button, input, label, .painel, .mesa');
+  const cenaDe = (alvo) => alvo.closest?.('[data-cena]')?.dataset.cena ?? (alvo.tagName === 'CANVAS' ? roteiro.cenas[roteiro.atual ?? 0].id : undefined), livre = (alvo) => !alvo.closest?.('a, button, input, label, .painel, .mesa');
   addEventListener('pointerdown', (e) => {
     andou = 0; ax = e.clientX; ay = e.clientY; onde = livre(e.target) ? cenaDe(e.target) : null; if (!palco || !onde) return;
     if (['enxame', 'trilha', 'janela', 'sombra'].includes(onde)) palco.segura = true;
-    if (onde === 'sombra') { palco.sombra.pega = true; palco.fSombra = palco.naOrbita(e.clientX, e.clientY); palco.pSombra = roteiro.cena('sombra').p; }
+    if (onde === 'sombra') { palco.sombra.pega = true; if (e.pointerType !== 'touch') palco.fSombra = palco.naOrbita(e.clientX, e.clientY); palco.pSombra = roteiro.cena('sombra').p; }
   }, { passive: true });
   addEventListener('pointermove', (e) => {
     if (!palco) return;
@@ -437,7 +437,7 @@ let andou = 0;
   for (const f of ['pointerup', 'pointercancel']) addEventListener(f, () => { onde = null; if (palco) { palco.segura = false; palco.sombra.pega = false; } });
   addEventListener('click', (e) => {
     if (!palco || parado || andou > 8 || !livre(e.target)) return;
-    const c = cenaDe(e.target) ?? (e.target.closest?.('#globo') ? 'aovivo' : null); if (!c) return;
+    const c = cenaDe(e.target); if (!c) return;
     if (c === 'ceu') { const r = $('astros').getBoundingClientRect(); ceu.riscar(e.clientX - r.left, e.clientY - r.top); return; }
     palco.tocar(e.clientX / innerWidth, 1 - e.clientY / innerHeight);
     if (c === 'enxame' && globo.curioso) globo.mostrarDica(globo.achar(e.clientX, e.clientY, 28));

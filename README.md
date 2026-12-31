@@ -36,13 +36,38 @@ As órbitas ficam guardadas no navegador por 6 horas, como o CelesTrak pede.
 - `src/efeitos.js`: trajeto de 24 horas, auroras, estrelas cadentes e poeira
 - `src/cenario.js`: Sol, janela da cúpula, esquema da sombra e nuvens
 - `src/ceu.js`: trajeto desenhado sobre o horizonte
+- `src/acabamento.js`: brilho, raios de Sol, refração e grão, somados à cena pronta
+- `src/nevoa.js`, `src/ligacoes.js`, `src/letreiro.js`: desenham o que as camadas em C++ calculam
 - `src/som.js`: som ambiente, gerado na hora
 - `src/cidades.js`: busca de cidades
 - `src/main.js`: liga tudo à página
 
+## As camadas em C++
+
+A pasta `cpp/` vira `public/motor.wasm` (WebAssembly com SIMD, 21 KB). `src/motor.js` faz a ponte; a página, o C++ e a placa de vídeo leem a mesma memória. Se o navegador não aceitar o módulo, `motor.pronto` fica falso e o site segue só com JavaScript.
+
+| Arquivo | O que calcula |
+| --- | --- |
+| `orbitas.cpp` | SGP4 de órbita baixa, dois satélites por vez; os de órbita alta seguem no satellite.js |
+| `rede.cpp` | vizinhos no espaço (linhas entre satélites) e o satélite sob o cursor |
+| `fluido.cpp` | a névoa mexida pelo cursor, pelo Sol e pela rolagem |
+| `poeira.cpp` | os grãos do letreiro final |
+| `corpos.cpp` | a bola e os confetes |
+| `ferramentas/oclusao.cpp` | roda fora do navegador: mede a luz ambiente em cada vértice da Estação (`node scripts/luz-da-estacao.mjs`) |
+
+O `.wasm` pronto fica no repositório, porque a hospedagem não tem compilador. Depois de mudar um `.cpp`:
+
+```bash
+pip install ziglang
+sh cpp/compilar.sh
+npm test         # compara o SGP4 em C++ com o satellite.js e testa as outras camadas
+```
+
+As linhas entre satélites ligam vizinhos por distância. São ilustração, não o mapa das conexões reais da rede.
+
 ## Desempenho
 
-Há um laço só, no ritmo da tela da pessoa (60, 120, 144 Hz). Todo movimento é calculado por tempo, não por quadro. Se a média passar de 19 ms por quadro, `Palco.vigiar` baixa a resolução da cena até voltar a 60 quadros por segundo. Celulares começam com mapas e malhas menores. Quem pede menos movimento no sistema vê os mesmos textos, parados.
+Há um laço só, no ritmo da tela da pessoa (60, 120, 144 Hz). Todo movimento é calculado por tempo, não por quadro. Se a média passar de 19 ms por quadro, `Palco.vigiar` baixa a resolução da cena até voltar a 60 quadros por segundo. Antes de borrar a imagem ele desliga o acabamento, e se nada disso ajudar, volta atrás. Celulares começam com mapas e malhas menores e sem acabamento. Abra com `?teste` para ter `window.orbita` no console. Quem pede menos movimento no sistema vê os mesmos textos, parados.
 
 ## Créditos
 
