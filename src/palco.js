@@ -109,6 +109,7 @@ export class Palco {
       this.quadro(0.0001, { de: id, para: null, k: 0, pDe: p, pPara: 0 });
       await new Promise((ok) => setTimeout(ok));
     }
+    r.compile(this.cena, this.cam); // rede, letreiro e confetes, que ainda não apareceram
     this.aquecendo = false;
     this.medir();
   }

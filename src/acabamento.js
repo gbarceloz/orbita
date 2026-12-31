@@ -17,7 +17,7 @@ export function criarAcabamento(render, nevoaTex, nevoaPx) {
   const gl = render.getContext();
   if (!gl.getExtension('EXT_color_buffer_float') && !gl.getExtension('EXT_color_buffer_half_float')) return null;
   const alvo = (o = {}) => new THREE.WebGLRenderTarget(4, 4, { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, ...o });
-  const cenaRT = alvo({ depthBuffer: true, stencilBuffer: true, samples: 4 });
+  const cenaRT = alvo({ depthBuffer: true, stencilBuffer: true, samples: 4, resolveDepthBuffer: false, resolveStencilBuffer: false }); // copiar a profundidade custaria 15 ms por quadro no Windows, e ninguém a usa depois
   cenaRT.texture.colorSpace = THREE.SRGBColorSpace;
   cenaRT.isXRRenderTarget = true; // mantém tom e cor iguais aos da tela, para o acabamento somar por cima
   const NIVEIS = 6, desce = Array.from({ length: NIVEIS }, () => alvo()), sobe = Array.from({ length: NIVEIS - 1 }, () => alvo()), raios = alvo();
