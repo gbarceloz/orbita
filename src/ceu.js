@@ -140,13 +140,14 @@ export class Ceu {
 
   /** Um quadro do céu. noite: 0 = entardecer, 1 = olhos acostumados ao escuro. */
   quadro(t, noite, aparece) {
+    const dt = Math.min(0.05, t - (this.tAntes ?? t)); this.tAntes = t;
     const { ctx: x, d } = this;
     if (!this.camadas) return;
     x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, this.tela.width, this.tela.height);
     const base = 0.22 + noite * 0.78;
     this.camadas.forEach((c, i) => { x.globalAlpha = base * (0.68 + 0.32 * Math.sin(t * (0.8 + i * 0.37) + i * 2.1)); x.drawImage(c, 0, 0); });
+    x.setTransform(d, 0, 0, d, 0, 0); this.cadentes(x, dt);
     if (!this.q || aparece < 0.01) { x.globalAlpha = 1; return; }
-    x.setTransform(d, 0, 0, d, 0, 0);
     const X = this.X(this.q.u), Y = this.Y(this.q.alt), v = this.p.visivel;
     // perto das pontas ela acende e apaga, como na sombra da Terra
     const ponta = Math.min(1, this.f / 0.05, v.someNaSombra ? (1 - this.f) / 0.06 : 1);
@@ -154,6 +155,25 @@ export class Ceu {
     x.globalCompositeOperation = 'lighter'; x.globalAlpha = aparece * (0.25 + 0.75 * Math.max(0, ponta));
     x.drawImage(this.brilho, X - tam / 2, Y - tam / 2, tam, tam);
     x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1;
+  }
+
+  /** Em que ponto do trecho visível (0..1) está a posição horizontal x da tela? */
+  fracao(x) {
+    const v = this.p?.visivel; if (!v || !this.em) return null;
+    let melhor = 0, d = 1e9;
+    for (let i = 0; i <= 160; i++) { const e = Math.abs(this.X(this.em(v.inicio.t + (v.fim.t - v.inicio.t) * (i / 160)).u) - x); if (e < d) { d = e; melhor = i / 160; } }
+    return melhor;
+  }
+  riscar(x, y) { (this.riscos ??= []).push({ x, y, t: 0, a: 0.35 + Math.random() * 0.4, l: Math.random() > 0.5 ? 1 : -1 }); if (this.riscos.length > 6) this.riscos.shift(); }
+  cadentes(x, dt) { // estrelas cadentes que a pessoa pede com um toque
+    if (!this.riscos?.length) return;
+    x.globalCompositeOperation = 'lighter';
+    for (const r of this.riscos) {
+      r.t += dt / 0.9; const k = 1 - (1 - Math.min(1, r.t)) ** 2, c = Math.min(this.L * 0.45, 460), X = r.x + r.l * Math.cos(r.a) * c * k, Y = r.y + Math.sin(r.a) * c * k, w = 150 * Math.sin(Math.PI * Math.min(1, r.t));
+      const x0 = X - r.l * Math.cos(r.a) * w, y0 = Y - Math.sin(r.a) * w, g = x.createLinearGradient(x0, y0, X, Y); g.addColorStop(0, 'rgba(150,175,255,0)'); g.addColorStop(1, 'rgba(255,255,255,1)');
+      x.strokeStyle = g; x.globalAlpha = Math.sin(Math.PI * Math.min(1, r.t)); x.lineWidth = 2; x.lineCap = 'round'; x.beginPath(); x.moveTo(x0, y0); x.lineTo(X, Y); x.stroke();
+    }
+    x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1; this.riscos = this.riscos.filter((r) => r.t < 1);
   }
 
   /** Repete a passagem inteira em 6 segundos. */

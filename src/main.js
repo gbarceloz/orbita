@@ -7,6 +7,7 @@ import { Palco } from './palco.js';
 import { Ceu } from './ceu.js';
 import { Roteiro, odometro, parado } from './roteiro.js';
 import { Som } from './som.js';
+import { ligarMotor, motor } from './motor.js';
 
 const $ = (id) => document.getElementById(id);
 const embutida = window.self !== window.top; // dentro de outra página, baixar arquivo e localização são bloqueados
@@ -407,8 +408,41 @@ $('topo').addEventListener('focusin', () => $('topo').classList.remove('recolhe'
 {
   const t = roteiro.cena('raiox').el.querySelector('.tela'); let x = null;
   t.addEventListener('pointerdown', (e) => { x = e.clientX; });
+  t.addEventListener('click', (e) => { // toque no campo: chuta a bola
+    if (!palco || andou > 6) return; const q = palco.noCampo(e.clientX, e.clientY); if (q && palco.nave.campo.chutar(q.x, q.z)) som.nota(3);
+  });
   addEventListener('pointermove', (e) => { if (x === null || !palco) return; const d = e.clientX - x; x = e.clientX; palco.giro += d * 0.006; palco.giroV = d * 0.25; }, { passive: true });
   for (const f of ['pointerup', 'pointercancel']) addEventListener(f, () => { x = null; });
+}
+// arrastar, tocar e apontar: cada capítulo responde de um jeito
+let andou = 0;
+{
+  let onde = null, ax = 0, ay = 0, visto = 0;
+  const cenaDe = (alvo) => alvo.closest?.('[data-cena]')?.dataset.cena, livre = (alvo) => !alvo.closest?.('a, button, input, label, .painel, .mesa');
+  addEventListener('pointerdown', (e) => {
+    andou = 0; ax = e.clientX; ay = e.clientY; onde = livre(e.target) ? cenaDe(e.target) : null; if (!palco || !onde) return;
+    if (['enxame', 'trilha', 'janela', 'sombra'].includes(onde)) palco.segura = true;
+    if (onde === 'sombra') { palco.sombra.pega = true; palco.fSombra = palco.naOrbita(e.clientX, e.clientY); palco.pSombra = roteiro.cena('sombra').p; }
+  }, { passive: true });
+  addEventListener('pointermove', (e) => {
+    if (!palco) return;
+    if (onde && e.buttons) {
+      const dx = e.clientX - ax, dy = e.clientY - ay; ax = e.clientX; ay = e.clientY; andou += Math.abs(dx) + Math.abs(dy);
+      if (onde === 'enxame' || onde === 'trilha') { palco.volta -= dx * 0.005; palco.voltaV = -dx * 0.12; }
+      if (onde === 'janela') { const o = palco.olho; o.ax = Math.max(-1, Math.min(1, o.ax - (dx / innerWidth) * 3)); o.ay = Math.max(-1, Math.min(1, o.ay + (dy / innerHeight) * 3)); }
+      if (onde === 'sombra') palco.fSombra = palco.naOrbita(e.clientX, e.clientY);
+      if (onde === 'ceu' && ceu.p?.visivel) { const r = $('trajeto').getBoundingClientRect(); ceu.mao = ceu.fracao(e.clientX - r.left); ceu.yMao = scrollY; ceu.tocando = null; $('passagens').classList.remove('contando'); }
+    } else if (e.pointerType !== 'touch' && globo.curioso && performance.now() - visto > 50) { visto = performance.now(); globo.mostrarDica(cenaDe(e.target) === 'enxame' ? globo.achar(e.clientX, e.clientY, 16) : null); }
+  }, { passive: true });
+  for (const f of ['pointerup', 'pointercancel']) addEventListener(f, () => { onde = null; if (palco) { palco.segura = false; palco.sombra.pega = false; } });
+  addEventListener('click', (e) => {
+    if (!palco || parado || andou > 8 || !livre(e.target)) return;
+    const c = cenaDe(e.target) ?? (e.target.closest?.('#globo') ? 'aovivo' : null); if (!c) return;
+    if (c === 'ceu') { const r = $('astros').getBoundingClientRect(); ceu.riscar(e.clientX - r.left, e.clientY - r.top); return; }
+    palco.tocar(e.clientX / innerWidth, 1 - e.clientY / innerHeight);
+    if (c === 'enxame' && globo.curioso) globo.mostrarDica(globo.achar(e.clientX, e.clientY, 28));
+    if (c === 'fim' && palco.letreiro.ativo) { palco.letreiro.proxima(); som.nota(5); }
+  });
 }
 // botões que puxam de leve na direção do cursor
 if (matchMedia('(pointer: fine)').matches && !parado) for (const b of document.querySelectorAll('.botao')) {
@@ -422,6 +456,7 @@ function css(el, nome, v) { const k = `${el.id}${nome}`; if (guardado.get(k) !==
 function texto(id, v) { const e = $(id); if (e.textContent !== v) e.textContent = v; }
 const faixa = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 const cotas = { linhas: [...$('cotas').children], nomes: [...$('medidas').children], on: false };
+const letra = document.querySelector('.palco-letreiro');
 const vivoTexto = document.querySelector('.vivo-texto'); vivoTexto.id = 'vivo-texto';
 const pecas = [...$('etiquetas').children].map((e) => ({ e, p: e.dataset.p.split(',').map(Number), o: {} }));
 let ultimo = 0, totalVisto = 0;
@@ -447,9 +482,10 @@ function quadro(agora) {
     const noite = faixa(0.26, 0.42, p); css(tela, '--noite', noite.toFixed(3)); css(tela, '--noite2', noite.toFixed(3));
     const casas = tela.querySelector('.casas'); casas.style.transform = `translate3d(${(-(palco?.mx ?? 0) * 9).toFixed(1)}px,0,0) scale(${(1.03 + (1 - faixa(0, 0.2, p)) * 0.12).toFixed(4)})`;
     if (!ceu.tocar(agora) && sel?.visivel) {
-      const f = parado || p < 0.27 ? 1 : p < 0.58 ? 0 : Math.min(1, (p - 0.58) / 0.36);
+      if (ceu.mao != null && Math.abs(scrollY - ceu.yMao) > 40) ceu.mao = null;
+      const f = ceu.mao ?? (parado || p < 0.27 ? 1 : p < 0.58 ? 0 : Math.min(1, (p - 0.58) / 0.36));
       if (Math.abs(f - ceu.f) > 0.0005 || (f !== ceu.f && (f === 0 || f === 1))) ceu.colocar(f);
-      const contando = !parado && p > 0.27 && p < 0.955;
+      const contando = !parado && ceu.mao == null && p > 0.27 && p < 0.955;
       if (c.contando !== contando) { c.contando = contando; c.el.classList.toggle('contando', contando); }
       const alvo = p > 0.43 && p < 0.6;
       if (c.alvo !== alvo) { c.alvo = alvo; const nome = direcao(sel.visivel.inicio.az); for (const e of $('trajeto').querySelectorAll('.cardeal')) e.classList.toggle('alvo', alvo && (e.textContent === nome || e.textContent === SIGLA[nome])); }
@@ -477,6 +513,9 @@ function quadro(agora) {
   if (palco.aquecendo) return;
   if (aberto) palco.vigiar(ms);
   palco.vel = roteiro.vel;
+  globo.curioso = onde.de === 'enxame' && onde.k < 0.3 && C('enxame').p > 0.05 && C('enxame').p < 0.8;
+  if (f.perto && palco.letreiro.ativo && !parado) { const r = letra.getBoundingClientRect(), A = innerHeight; palco.letra = { perto: true, p: Math.max(0, f.entra * 1.5 - 0.7), caixa: { x: 0, y: 1 - ((r.top + r.height * 0.54) / A) * 2, l: Math.min(palco.asp * 1.72, 3.5) }, cidade: cidade?.nome }; } else palco.letra = { perto: false, caixa: { x: 0, y: 0, l: 1 }, p: 0 };
+  const sb = C('sombra'); if (palco.fSombra !== null && !palco.segura && Math.abs(sb.p - palco.pSombra) > 0.012) { palco.fSombra += (sb.p - palco.fSombra) * (1 - Math.exp(-dt * 5)); if (Math.abs(sb.p - palco.fSombra) < 0.004) palco.fSombra = null; }
   palco.quadro(dt, onde);
   const tr = C('trilha'); if (tr.perto) odometro($('n-voltas'), Math.max(0, faixa(0.02, 0.78, tr.p) * 15.5).toFixed(1).replace('.', ',').padStart(4, '\u2007'));
   document.documentElement.dataset.nivel = palco.nivel;
@@ -519,14 +558,15 @@ function quadro(agora) {
   }
   const s = C('sombra');
   if (s.perto) {
-    const v = $('visto'); css(v, '--k', (faixa(0.02, 0.12, s.p) * (1 - s.sai)).toFixed(3)); css(v, '--f', faixa(0.22, 0.98, s.p).toFixed(4)); css(v, '--b', (palco.brilhoVisto ?? 0).toFixed(3));
+    const v = $('visto'); css(v, '--k', (faixa(0.02, 0.12, s.p) * (1 - s.sai)).toFixed(3)); css(v, '--f', faixa(0.22, 0.98, palco.fSombra ?? s.p).toFixed(4)); css(v, '--b', (palco.brilhoVisto ?? 0).toFixed(3));
   }
 }
 const SIGLA = { norte: 'N', nordeste: 'NE', leste: 'L', sudeste: 'SE', sul: 'S', sudoeste: 'SO', oeste: 'O', noroeste: 'NO' };
 const contagemTotal = () => Object.values(contagem).reduce((a, b) => a + b, 0);
 
 async function iniciar() {
-  try { palco = new Palco($('globo'), { relogio, aoEscolher: (s) => { escolhido = s; tique(); }, aoCarregar: chegou }); globo = palco.globo; palco.aquecer().catch(console.error).then(() => { palco.aquecendo = false; chegou(); }); } catch (e) {
+  await Promise.race([ligarMotor('./motor.wasm'), new Promise((r) => setTimeout(r, 3000))]);
+  try { palco = new Palco($('globo'), { relogio, aoEscolher: (s) => { escolhido = s; tique(); }, aoCarregar: chegou }); globo = palco.globo; if (palco.letreiro.ativo && !parado) document.documentElement.classList.add('graos'); palco.perto.then(() => { palco.nave.campo.aoMarcar = (n) => { $('placar').textContent = n === 1 ? 'Gol!' : `${n} gols!`; $('placar').classList.remove('pula'); $('placar').offsetWidth; $('placar').classList.add('pula'); som.nota(7); }; }); palco.aquecer().catch(console.error).then(() => { palco.aquecendo = false; chegou(); }); } catch (e) {
     console.error(e);
     document.documentElement.classList.add('sem3d');
     roteiro.medir();

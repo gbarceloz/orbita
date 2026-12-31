@@ -29,10 +29,10 @@ void main(){ vU=position.xy; gl_Position=vec4(uCentro.xy*uCentro.w+position.xy*u
   todos.forEach((m, i) => { m.frustumCulled = false; m.renderOrder = i ? 20 : -1; g.add(m); });
   const v = new THREE.Vector4();
   return {
-    grupo: g,
+    grupo: g, x: 0, y: 0,
     atualizar(cam, sol, aspecto, forca, t) {
       v.set(sol.x * 100 + cam.position.x, sol.y * 100 + cam.position.y, sol.z * 100 + cam.position.z, 1).applyMatrix4(cam.matrixWorldInverse).applyMatrix4(cam.projectionMatrix);
-      const atras = v.w <= 0, x = v.x / v.w, y = v.y / v.w;
+      const atras = v.w <= 0, x = v.x / v.w, y = v.y / v.w; this.x = x; this.y = y;
       // quanto do Sol está acima da borda da Terra?
       const r = cam.position.length(), cz = cam.position.dot(sol) / r, borda = -Math.sqrt(Math.max(0, 1 - 1 / (r * r)));
       const vis = THREE.MathUtils.smoothstep(cz, borda - 0.012, borda + 0.035);
@@ -121,6 +121,8 @@ void main(){ float f=fract(sin(vR*91.7)*437.5); float p=fract(vX*.16+uT*(.16+f*.
   const chao = new THREE.Line(new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(new Float32Array(6), 3)), new THREE.LineBasicMaterial({ color: '#8f9be8', ...aditivo, toneMapped: false }));
   g.add(raios, orb, olhar, chao, nave, gente);
   [raios, orb, olhar, chao, nave, gente].forEach((o) => { o.frustumCulled = false; });
+  // alça para arrastar a Estação pela órbita
+  const alca = new THREE.Mesh(new THREE.RingGeometry(0.085, 0.094, 48), new THREE.MeshBasicMaterial({ color: '#fff1da', ...aditivo, toneMapped: false })); alca.frustumCulled = false; g.add(alca);
   // a pessoa está 16° dentro da noite
   const aG = Math.PI / 2 + 0.28, G = new THREE.Vector3(Math.cos(aG) * 1.004, Math.sin(aG) * 1.004, 0), T = new THREE.Vector3(-Math.sin(aG), Math.cos(aG), 0);
   gente.position.copy(G);
@@ -135,7 +137,7 @@ void main(){ float f=fract(sin(vR*91.7)*437.5); float p=fract(vX*.16+uT*(.16+f*.
       const a = 0.35 + f * (Math.PI / 2 + 0.95), x = R * Math.cos(a), y = R * Math.sin(a);
       const luz = x > 0 ? 1 : THREE.MathUtils.smoothstep(y, 1, 1.035);
       const acima = THREE.MathUtils.smoothstep((x - G.x) * G.x + (y - G.y) * G.y, -0.01, 0.04);
-      nave.position.set(x, y, 0);
+      nave.position.set(x, y, 0); alca.position.set(x, y, 0); this.seg = (this.seg ?? 0) + ((this.pega ? 1 : 0) - (this.seg ?? 0)) * 0.15; alca.scale.setScalar(1.05 + Math.sin(t * 2.6) * 0.09 + this.seg * 0.5); alca.material.opacity = forca * (0.35 + this.seg * 0.6);
       nave.material.uniforms.uB.value = forca * (0.12 + luz * 1.1);
       gente.material.uniforms.uB.value = forca * 1.4;
       const p = olhar.geometry.attributes.position; p.setXYZ(0, G.x, G.y, 0); p.setXYZ(1, x, y, 0); p.needsUpdate = true;
@@ -154,17 +156,18 @@ export function criarNuvens() {
   const o = [4, 8, 16, 32, 64].map((f, i) => camada(f, 11 + i * 7));
   for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) { let v = 0, a = 0.5; for (const c of o) { v += c(x, y) * a; a *= 0.5; } d.fill(Math.round(v * 255), (y * n + x) * 4, (y * n + x) * 4 + 4); }
   const tex = new THREE.DataTexture(d, n, n); tex.wrapS = tex.wrapT = THREE.RepeatWrapping; tex.magFilter = THREE.LinearFilter; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true; tex.needsUpdate = true;
-  const uni = { uR: { value: tex }, uP: { value: 0 }, uAsp: { value: 1 }, uT: { value: 0 }, uFim: { value: 0 } };
+  const uni = { uR: { value: tex }, uP: { value: 0 }, uAsp: { value: 1 }, uT: { value: 0 }, uFim: { value: 0 }, uFlu: { value: null } };
   const m = new THREE.Mesh(quad, new THREE.ShaderMaterial({ uniforms: uni, transparent: true, depthTest: false, depthWrite: false,
     vertexShader: 'varying vec2 v; void main(){ v=position.xy; gl_Position=vec4(position.xy,0.,1.); }',
-    fragmentShader: `uniform sampler2D uR; uniform float uP,uAsp,uT,uFim; varying vec2 v;
+    fragmentShader: `uniform sampler2D uR,uFlu; uniform float uP,uAsp,uT,uFim; varying vec2 v;
 void main(){
-  vec2 p=v*vec2(uAsp,1.); vec3 cor=vec3(0.); float a=0.;
+  vec4 fl=texture2D(uFlu,v*.5+.5); float abre=clamp((fl.r+fl.g)*.9,0.,.92); // o cursor abre caminho nas nuvens
+  vec2 p=v*vec2(uAsp,1.)-fl.ba*.012; vec3 cor=vec3(0.); float a=0.;
   for(int i=0;i<5;i++){
     float f=fract(float(i)*.2+uP*1.5); float z=mix(3.2,.12,f);
     vec2 q=p*z*.32+vec2(float(i)*.37+uT*.004,float(i)*.61);
     float r=texture2D(uR,q).r*.68+texture2D(uR,q*2.7+.3).r*.32;
-    float d=smoothstep(.41,.62,r)*smoothstep(0.,.3,f)*smoothstep(1.,.72,f)*smoothstep(float(i)*.05,.2+float(i)*.05,uP);
+    float d=smoothstep(.41,.62,r)*smoothstep(0.,.3,f)*smoothstep(1.,.72,f)*smoothstep(float(i)*.05,.2+float(i)*.05,uP)*(1.-abre);
     vec3 c=mix(vec3(.16,.2,.42),vec3(1.,.74,.6),smoothstep(.38,.72,r+v.y*.1-uP*.06));
     cor=mix(cor,c,d); a=a+d*(1.-a);
   }

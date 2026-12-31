@@ -7,6 +7,7 @@ import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { sgp4, gstime, jday, sunPos } from 'satellite.js';
 import { criarSatrec, raioDeVisao, RAIO_TERRA } from './passagens.js';
+import { motor, registrar } from './motor.js';
 
 const R = RAIO_TERRA;
 const MU = 398600.4418 / R ** 3; // raios da Terra³/s²
@@ -35,29 +36,47 @@ void main(){ vUv=uv; vN=normalize(mat3(modelMatrix)*normal); vec4 w=modelMatrix*
 const terraFrag = /* glsl */`
 uniform sampler2D dia, noite, rel; uniform vec3 sol; uniform float uEscuro, uGiro, uPerto, uRelogio; varying vec2 vUv; varying vec3 vN; varying vec3 vP;
 float sorte(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
+#ifdef DETALHE
+float s3(vec3 p){ p=fract(p*.1031); p+=dot(p,p.zyx+31.32); return fract((p.x+p.y)*p.z); }
+float n3(vec3 p){ vec3 i=floor(p),f=fract(p); f=f*f*(3.-2.*f);
+  return mix(mix(mix(s3(i),s3(i+vec3(1,0,0)),f.x),mix(s3(i+vec3(0,1,0)),s3(i+vec3(1,1,0)),f.x),f.y),mix(mix(s3(i+vec3(0,0,1)),s3(i+vec3(1,0,1)),f.x),mix(s3(i+vec3(0,1,1)),s3(i+vec3(1,1,1)),f.x),f.y),f.z); }
+float fbm(vec3 p){ return n3(p)*.5+n3(p*2.03+7.)*.27+n3(p*4.1+3.)*.15+n3(p*8.3)*.08; }
+#endif
 void main(){
   vec3 N=normalize(vN), V=normalize(cameraPosition-vP);
   float s=dot(N,sol);
   vec3 leste=normalize(vec3(N.z,0.,-N.x)+1e-5), norte=cross(N,leste);
   vec3 r=texture2D(rel,vUv).rgb;
   vec2 uvN=vUv+vec2(uGiro,0.);
-  float nuvem=smoothstep(.22,1.,texture2D(rel,uvN).b);
+  float bruta=texture2D(rel,uvN).b, fino=0., cintila=1., onda=0.;
+#ifdef DETALHE
+  // de perto, o mapa sozinho fica borrado: entra detalhe calculado, que some com a distância
+  float pixel=length(fwidth(vP)), det=smoothstep(.0045,.0006,pixel);
+  if(det>.01){
+    vec3 q=vP*170.+vec3(uGiro*600.,0.,0.); fino=fbm(q)-.5; float mini=fbm(q*5.)-.5;
+    bruta+=(fino*.42+mini*.2)*det*smoothstep(.06,.4,bruta)*(1.-smoothstep(.75,1.,bruta)*.6);
+    float l=n3(vP*1500.)*n3(vP*2700.+5.); cintila=mix(1.,.35+l*l*9.,det*.8);
+    onda=(n3(vP*900.+uRelogio*.12)-.5)*det;
+  }
+#endif
+  float nuvem=smoothstep(.22,1.,bruta);
   vec2 ds=vec2(dot(sol,leste),dot(sol,norte))*vec2(.0011,.0022);
   float sombra=smoothstep(.22,1.,texture2D(rel,uvN+ds).b);                                  // sombra das nuvens no chão
   float mar=(1.-smoothstep(.0,.35,r.g))*(1.-nuvem);
   vec3 chao=texture2D(dia,vUv).rgb;
   chao*=1.-sombra*.45*(1.-nuvem);
+  chao*=1.+fino*.5*(1.-mar)*r.g;
   float relevo=(texture2D(rel,vUv+ds*.35).r-r.r)*r.g;
   chao*=clamp(1.-relevo*7.,.35,1.7);
   chao=mix(chao,vec3(1.),nuvem*.92);
   float luz=smoothstep(-.08,.9,s);
   vec3 cor=chao*(luz*1.75)*mix(vec3(1.,.6,.36),vec3(1.),smoothstep(.0,.35,s));
-  vec3 H=normalize(sol+V);
+  vec3 H=normalize(sol+V+(leste+norte)*onda*.09);
   cor+=vec3(1.,.82,.62)*mar*(pow(max(dot(N,H),0.),60.)*.26+pow(max(dot(N,H),0.),500.)*.7)*smoothstep(-.02,.1,s);
   float n=1.-smoothstep(-.16,.06,s);
   cor+=(chao*vec3(.055,.075,.17)+vec3(.004,.007,.024))*n;                                   // luar fraco para ler os continentes
   vec3 cid=texture2D(noite,vUv).rgb;
-  cor+=pow(cid,vec3(1.3))*vec3(1.6,1.12,.7)*n*(1.-nuvem*.65)*(1.7+uPerto*1.6);
+  cor+=pow(cid,vec3(1.3))*vec3(1.6,1.12,.7)*cintila*n*(1.-nuvem*.65)*(1.7+uPerto*1.6);
   cor+=pow(texture2D(noite,vUv,3.5).rgb,vec3(1.4))*vec3(1.,.55,.25)*n*(.5+uPerto*.6);        // brilho difuso das cidades
   // tempestades: alguns blocos de nuvem piscam por dentro
   vec2 cel=floor(uvN*vec2(110.,55.)), den=fract(uvN*vec2(110.,55.))-.5; float tempo=uRelogio*1.7+sorte(cel)*50.;
@@ -174,7 +193,7 @@ export class Globo {
     this.cursor = 0;
     this.base = Date.now();
 
-    const r = this.render = new THREE.WebGLRenderer({ antialias: true, alpha: false, stencil: true, powerPreference: 'high-performance' });
+    const r = this.render = new THREE.WebGLRenderer({ antialias: true /* nos aparelhos leves; nos outros o acabamento tem o seu */, alpha: false, stencil: true, powerPreference: 'high-performance' });
     r.setClearColor('#03040b', 1);
     r.toneMapping = THREE.ACESFilmicToneMapping; // só vale para a Estação; os outros materiais são próprios
     r.toneMappingExposure = 1.05;
@@ -222,7 +241,7 @@ export class Globo {
     this.uTerra = { dia: { value: ler('dia.jpg', true) }, noite: { value: ler('noite.jpg', true) }, rel, sol, uEscuro: { value: 0 }, uGiro: { value: 0 }, uPerto: { value: 0 }, uRelogio: { value: 0 } };
     this.uAr = { sol, uAzul: { value: 0 } };
     const geo = new THREE.SphereGeometry(1, this.leve ? 160 : 288, this.leve ? 80 : 144);
-    this.terra = new THREE.Mesh(geo, new THREE.ShaderMaterial({ vertexShader: terraVert, fragmentShader: terraFrag, uniforms: this.uTerra }));
+    this.terra = new THREE.Mesh(geo, new THREE.ShaderMaterial({ vertexShader: terraVert, fragmentShader: terraFrag, uniforms: this.uTerra, defines: this.leve ? {} : { DETALHE: 1 } }));
     const ar = new THREE.Mesh(new THREE.SphereGeometry(1.15, 96, 48), new THREE.ShaderMaterial({
       vertexShader: terraVert, fragmentShader: arFrag, uniforms: this.uAr,
       side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcColorFactor,
@@ -264,8 +283,10 @@ export class Globo {
   montarSatelites() {
     const g = this.geo = new THREE.InstancedBufferGeometry(), gl = this.geoRastro = new THREE.InstancedBufferGeometry();
     // pontos e rastros leem os mesmos dados, enviados uma vez só para a placa de vídeo
-    const at = (n, k) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(MAX * k), k); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); gl.setAttribute(n === 'position' ? 'position0' : n, a); return a.array; };
-    this.p = at('position', 3); this.v = at('vel', 3); this.t0 = at('t0', 1); this.tipo = at('tipo', 1);
+    const at = (n, k, v) => { const a = new THREE.InstancedBufferAttribute(v ?? new Float32Array(MAX * k), k); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); gl.setAttribute(n === 'position' ? 'position0' : n, a); return a.array; };
+    // com o motor ligado, a página, o C++ e a placa de vídeo leem a mesma memória
+    this.p = at('position', 3, motor.pos); this.v = at('vel', 3, motor.vel); this.t0 = at('t0', 1, motor.t0); this.tipo = at('tipo', 1, motor.tipo);
+    this.altos = []; this.cAlto = 0;
     g.setDrawRange(0, 1); g.instanceCount = 0;
     gl.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3)); gl.setAttribute('ponta', new THREE.BufferAttribute(new Float32Array([0, 1]), 1)); gl.instanceCount = 0;
     this.uni = {
@@ -325,10 +346,12 @@ export class Globo {
       s.rec = criarSatrec(s);
       const i = this.sats.push(s) - 1;
       this.tipo[i] = s.tipo;
+      if (motor.pronto && !registrar(i, s.rec, this.base)) this.altos.push(i);
       this.propagar(i, t);
     }
     this.geo.instanceCount = this.geoRastro.instanceCount = this.sats.length;
-    this.geo.attributes.tipo.needsUpdate = true;
+    for (const a of ['tipo', 'position', 'vel', 't0']) { this.geo.attributes[a].clearUpdateRanges(); this.geo.attributes[a].needsUpdate = true; }
+    this.tudo = true;
   }
 
   estadoEci(rec, ms) {
@@ -344,9 +367,19 @@ export class Globo {
     this.v[j] = r.velocity.x / R; this.v[j + 1] = r.velocity.z / R; this.v[j + 2] = -r.velocity.y / R;
   }
 
+  enviar(de, n) { for (const [a, k] of [['position', 3], ['vel', 3], ['t0', 1]]) { const at = this.geo.attributes[a]; if (!this.tudo) at.addUpdateRange(de * k, n * k); at.needsUpdate = true; } }
+
   recalcular(ms) {
     const n = this.sats.length;
-    if (n) {
+    if (n && motor.pronto) { // SGP4 em C++: um quarto do catálogo por quadro, tudo de uma vez quando o tempo corre
+      const s = (ms - this.base) / 1000, rapido = Math.abs(this.relogio.vel) > 100 || Math.abs(ms - (this.ultimo ?? ms)) > 60_000;
+      const lote = rapido ? n : Math.min(n, (Math.ceil(n / (this.leve ? 8 : 4)) + 1) & ~1), de = rapido || this.cursor >= n ? 0 : this.cursor, ate = Math.min(n, de + lote);
+      motor.c.orb_calcular(de, ate, s / 60, s); this.enviar(de, ate - de); this.cursor = ate >= n ? 0 : ate;
+      const m = this.altos.length; // órbitas altas mudam devagar: seguem no satellite.js, poucas por quadro
+      for (let q = Math.min(m, rapido ? 60 : 6); q > 0; q--) { const i = this.altos[this.cAlto = (this.cAlto + 1) % m]; this.propagar(i, ms); this.enviar(i, 1); }
+      this.tudo = false;
+      motor.c.orb_agora(n, s);
+    } else if (n) {
       const salto = Math.abs(ms - (this.ultimo ?? ms)) > 120_000;
       const lote = salto ? n : Math.min(n, Math.ceil(n / (Math.abs(this.relogio.vel) > 100 ? 20 : 90)));
       for (let q = 0; q < lote; q++) { this.propagar(this.cursor, ms); this.cursor = (this.cursor + 1) % n; }
@@ -445,6 +478,14 @@ export class Globo {
   }
 
   achar(x, y, raio) {
+    if (motor.pronto) {
+      const m = (this.mAchar ??= new THREE.Matrix4()).multiplyMatrices(this.cam.projectionMatrix, this.cam.matrixWorldInverse).multiply(this.eci.matrixWorld);
+      motor.matriz.set(m.elements);
+      const o = (this.vAchar ??= new THREE.Vector3()).copy(this.cam.position).applyQuaternion((this.qAchar ??= new THREE.Quaternion()).copy(this.eci.quaternion).invert());
+      motor.olho.set([o.x, o.y, o.z]); TIPOS.forEach((t, k) => { motor.ligados[k] = this.vivo ? this.ligados[t] : this.uni.uLiga.value[k]; });
+      const i = motor.c.rede_achar(this.sats.length, x, y, this.larg, this.alt, raio);
+      return i < 0 ? null : i;
+    }
     const t = (this.relogio.agora() - this.base) / 1000, v = new THREE.Vector3(), q = new THREE.Vector3();
     let melhor = null, d2 = raio * raio;
     for (let i = 0; i < this.sats.length; i++) {
@@ -556,7 +597,7 @@ export class Globo {
     if (!nomes) this.orbitaSel.visible = false;
     if (on && this.pIss) this.rotular(this.rotIss, this.pIss, 0, 26); else this.rotIss.hidden = true;
     if ((nomes || soCidade) && this.cidade) this.rotular(this.rotCidade, this.pino.position, 12, -10); else this.rotCidade.hidden = true;
-    if (nomes && this.naDica != null) {
+    if ((nomes || this.curioso) && this.naDica != null) {
       const j = this.naDica * 3, q = this.uni.uT.value - this.t0[this.naDica];
       this.rotular(this.dica, new THREE.Vector3(this.p[j] + this.v[j] * q, this.p[j + 1] + this.v[j + 1] * q, this.p[j + 2] + this.v[j + 2] * q).applyQuaternion(this.eci.quaternion), 12, -10);
     } else if (!this.dica.hidden) this.dica.hidden = true;

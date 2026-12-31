@@ -61,6 +61,7 @@
       <p class="numero" id="q-internet">0</p>
       <h2 data-palavras>levam internet</h2>
       <p>É a maioria. Voam baixo, em fila, e por isso são tantos: cada um cobre um pedaço pequeno do chão.</p>
+      <p class="dica">Passe o cursor ou o dedo para acender a rede e ver os nomes.</p>
     </div>
     <div class="passo esq" data-de=".5" data-ate=".73">
       <p class="numero" id="q-geo">0</p>
@@ -79,6 +80,7 @@
     <div class="passo baixo" data-de=".06" data-ate=".34">
       <h2 data-palavras>Gente mora ali desde 2 de novembro de 2000</h2>
       <p>Sem um único dia vazia. As auroras passam embaixo da janela.</p>
+      <p class="dica">Arraste para olhar em volta.</p>
     </div>
     <div class="passo baixo" data-de=".38" data-ate=".6">
       <h2 data-palavras>O Sol nasce 16 vezes por dia</h2>
@@ -111,7 +113,8 @@
     <div class="passo esq" data-de=".02" data-ate=".34">
       <h2 id="t-estacao" class="grande" data-palavras>Maior que um campo de futebol</h2>
       <p>São 109&nbsp;m por 73&nbsp;m. O campo embaixo dela tem 105&nbsp;m por 68&nbsp;m, e os jogadores têm 1,80&nbsp;m.</p>
-      <p class="dica">Arraste para girar.</p>
+      <p class="dica">Arraste para girar. Toque no campo para chutar a bola.</p>
+      <p class="placar" id="placar" aria-live="polite"></p>
     </div>
     <div class="passo esq" data-de=".44" data-ate=".84">
       <h2 class="grande" data-palavras>Montada peça por peça, no espaço</h2>
@@ -141,6 +144,7 @@
     <div class="passo esq" data-de=".34" data-ate=".68">
       <h2 class="grande" data-palavras>Embaixo já é noite. Lá em cima ainda é dia.</h2>
       <p>Por isso ela só aparece logo depois do anoitecer ou pouco antes do amanhecer.</p>
+      <p class="dica">Arraste a Estação pela órbita e veja quando ela acende.</p>
     </div>
     <div class="passo esq" data-de=".72" data-ate="1.2">
       <h2 class="grande" data-palavras>Quando entra na sombra da Terra, apaga.</h2>
@@ -171,7 +175,7 @@
     </div>
     <div class="passo topo-esq so-visivel" data-de=".28" data-ate=".42"><h2 id="p1-t"></h2><p>Apague as luzes de fora e dê uns minutos para os olhos se acostumarem ao escuro.</p></div>
     <div class="passo topo-esq so-visivel" data-de=".45" data-ate=".57"><h2 id="p2-t"></h2><p id="p2-d"></p></div>
-    <div class="passo topo-esq so-visivel" data-de=".6" data-ate="1.2"><h2 id="p3-t"></h2>
+    <div class="passo topo-esq so-visivel" data-de=".6" data-ate="1.2"><h2 id="p3-t"></h2><p class="dica">Arraste para os lados para adiantar ou voltar.</p>
       <dl class="leitura"><div><dt>Hora</dt><dd id="l-hora"></dd></div><div><dt>Altura no céu</dt><dd id="l-alt"></dd></div><div><dt>Distância de você</dt><dd id="l-dist"></dd></div></dl></div>
   </div>
 </section>
@@ -216,6 +220,7 @@
     <div class="palco-letreiro" aria-hidden="true"><i class="volteia atras"></i><p class="letreiro" id="letreiro">Órbita</p><i class="volteia"></i></div>
     <div class="despedida">
       <p id="fim-texto"></p>
+      <p class="dica so-graos">Toque no letreiro para ele virar outra coisa.</p>
       <p class="numero" id="fim-conta" aria-hidden="true"></p>
       <button type="button" class="botao" id="calendario2" hidden><span>Salvar no calendário</span></button>
     </div>

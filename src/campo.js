@@ -1,5 +1,6 @@
 // Campo de futebol em escala real (105 × 68 m), com um jogo rolando e a sombra da Estação em cima.
 import * as THREE from 'three';
+import { motor } from './motor.js';
 
 const semente = (s) => () => (s = (s * 16807) % 2147483647) / 2147483647;
 
@@ -64,21 +65,50 @@ void main(){
   const jogada = { de: 9, para: 20, t: 0, dur: 1 }, b = { x: 0, z: 0 }, m = new THREE.Matrix4();
   const passar = () => { jogada.de = jogada.para; let k; do k = Math.floor(ac() * 22); while (k === jogada.de || time[k].gol || Math.hypot(time[k].cx - time[jogada.de].cx, time[k].cz - time[jogada.de].cz) > 34); jogada.para = k; jogada.t = 0; jogada.dur = 0.9 + Math.hypot(time[k].cx - b.x, time[k].cz - b.z) / 22; };
 
+  // confetes do gol, com a queda calculada em C++
+  const nc = motor.pronto ? 1600 : 0, gc = new THREE.BufferGeometry(), dc = new THREE.InterleavedBuffer(nc ? motor.f(motor.c.cor_confetes(), nc * 8) : new Float32Array(8), 8); dc.setUsage(THREE.DynamicDrawUsage);
+  gc.setAttribute('position', new THREE.InterleavedBufferAttribute(dc, 3, 0)); gc.setAttribute('giro', new THREE.InterleavedBufferAttribute(dc, 1, 3)); gc.setAttribute('idade', new THREE.InterleavedBufferAttribute(dc, 1, 7));
+  const conf = new THREE.Points(gc, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uEsc: { value: 1 } },
+    vertexShader: 'attribute float giro,idade; uniform float uEsc; varying vec4 c; varying float g; void main(){ float i=fract(float(gl_VertexID)*.61803); g=giro; vec4 mv=modelViewMatrix*vec4(position,1.); gl_Position=projectionMatrix*mv; gl_PointSize=max(2.,uEsc*.85/-mv.z)*(.75+i*.6); vec3 k=i<.34?vec3(1.,.72,.54):i<.67?vec3(.56,.66,1.):vec3(1.,.96,.86); c=vec4(k*(.62+.5*abs(sin(giro))),idade>0.?smoothstep(5.5,4.2,idade):0.); if(idade<=0.) gl_Position=vec4(2.,2.,2.,1.); }',
+    fragmentShader: 'varying vec4 c; varying float g; void main(){ vec2 p=gl_PointCoord-.5; float s=sin(g*.7),k=cos(g*.7); p=vec2(p.x*k-p.y*s,p.x*s+p.y*k); if(abs(p.x)>.42||abs(p.y)>.24*abs(cos(g))+.05) discard; gl_FragColor=c; }' }));
+  conf.frustumCulled = false; conf.renderOrder = 6; g.add(conf);
+  // anel onde a pessoa mirou
+  const mira = new THREE.Mesh(new THREE.RingGeometry(0.82, 1, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#fff4df', transparent: true, depthWrite: false, toneMapped: false })); mira.renderOrder = 4; mira.visible = false; g.add(mira);
+  const vb = nc ? motor.f(motor.c.cor_bola(), 12) : null;
+  let chute = null, festa = 0, tMira = 9;
+
   return {
-    grupo: g,
+    grupo: g, gols: 0, malhaConf: conf,
+    /** A pessoa tocou em (x, z), em metros. Perto do gol, a bola vai para dentro dele. */
+    chutar(x, z) {
+      if (Math.abs(x) > 36 || Math.abs(z) > 58) return false;
+      const gol = Math.abs(z) > 41 && Math.abs(x) < 13; if (gol) { x = Math.max(-2.9, Math.min(2.9, x)); z = Math.sign(z) * 54; }
+      mira.position.set(x, 0.12, z); tMira = 0;
+      if (!vb) { jogada.t = 0; return true; }
+      vb[0] = bola.position.x; vb[1] = Math.max(0.22, bola.position.y); vb[2] = bola.position.z; vb[7] = 0;
+      const d = Math.hypot(x - vb[0], z - vb[2]); motor.c.cor_chutar(x, z, 0.55 + d / 34, (Math.random() - 0.5) * 0.5); chute = { gol, t: 0, feito: false };
+      return true;
+    },
     atualizar(forca, altura, dt, t) {
       g.visible = forca > 0.01;
       if (!g.visible) return;
       uni.uForca.value = forca; uni.uT.value = t; uni.uAltura.value = altura; g.position.y = -altura;
       const op = Math.max(0, Math.min(1, forca * 3 - 1.6));
       jog.material.opacity = op; pes.material.opacity = op * 0.5; bola.material.opacity = traves.material.opacity = op;
-      jogada.t += dt / jogada.dur; if (jogada.t >= 1.25) passar();
+      tMira += dt; mira.visible = tMira < 0.9 && op > 0.1; if (mira.visible) { mira.scale.setScalar(1 + tMira * 5); mira.material.opacity = (1 - tMira / 0.9) * op; }
+      if (chute) { // bola solta: quem manda é a física
+        chute.t += dt; motor.c.cor_voar(Math.min(dt, 0.05)); b.x = vb[0]; b.z = vb[2]; bola.position.set(vb[0], vb[1] + 0.28, vb[2]);
+        if (chute.gol && !chute.feito && Math.abs(vb[2]) > 52.6) { chute.feito = true; this.gols++; festa = 5.6; motor.c.cor_festejar(nc, vb[0], 1.5, vb[2] - Math.sign(vb[2]) * 2, 15); this.aoMarcar?.(this.gols); }
+        const perto = time.reduce((m2, p, i) => (Math.hypot(p.cx - b.x, p.cz - b.z) < Math.hypot(time[m2].cx - b.x, time[m2].cz - b.z) ? i : m2), 0), livre = Math.hypot(time[perto].cx - b.x, time[perto].cz - b.z);
+        if (chute.feito ? chute.t > 3.4 : chute.t > 0.5 && ((livre < 1.6 && vb[1] < 2) || chute.t > 6)) { chute = null; jogada.de = jogada.para = perto; if (time[perto].gol || livre > 1.6) { time[perto].cx = b.x; time[perto].cz = b.z; } passar(); }
+      }
+      if (festa > 0) { festa -= dt; motor.c.cor_confetar(nc, Math.min(dt, 0.05), 0.1); dc.needsUpdate = true; } conf.visible = festa > 0;
+      if (!chute) { jogada.t += dt / jogada.dur; if (jogada.t >= 1.25) passar(); }
       const k = Math.min(1, jogada.t), s = 1 - (1 - k) ** 2, o = time[jogada.de], d = time[jogada.para];
-      b.x = o.cx + (d.cx - o.cx) * s; b.z = o.cz + (d.cz - o.cz) * s;
-      bola.position.set(b.x + 0.7, 0.5 + Math.sin(Math.PI * k) * 2.6, b.z);
+      if (!chute) { b.x = o.cx + (d.cx - o.cx) * s; b.z = o.cz + (d.cz - o.cz) * s; bola.position.set(b.x + 0.7, 0.5 + Math.sin(Math.PI * k) * 2.6, b.z); }
       time.forEach((p, i) => { // cada um guarda a posição, mas é puxado pela bola
-        const dx = b.x - p.x, dz = b.z - p.z, dist = Math.hypot(dx, dz), puxa = p.gol ? 0.05 : 0.2 + 0.5 * Math.exp(-dist / 12);
-        const ax = p.x + dx * puxa + Math.sin(t * p.w + p.a) * 1.8, az = p.z + dz * puxa * (p.gol ? 0.3 : 1) + Math.cos(t * p.w * 1.2 + p.a) * 1.8, v2 = 1 - Math.exp(-dt * 1.7);
+        const dx = b.x - p.x, dz = b.z - p.z, dist = Math.hypot(dx, dz), puxa = p.gol ? 0.05 : chute && !chute.gol ? 0.25 + 0.75 * Math.exp(-dist / 9) : 0.2 + 0.5 * Math.exp(-dist / 12);
+        const ax = p.x + dx * puxa + Math.sin(t * p.w + p.a) * 1.8, az = p.z + dz * puxa * (p.gol ? 0.3 : 1) + Math.cos(t * p.w * 1.2 + p.a) * 1.8, v2 = 1 - Math.exp(-dt * (chute ? 2.6 : 1.7));
         p.cx += (ax - p.cx) * v2; p.cz += (az - p.cz) * v2;
         m.makeTranslation(p.cx, 0, p.cz); jog.setMatrixAt(i, m); m.makeTranslation(p.cx + 0.3, 0.09, p.cz + 0.2); pes.setMatrixAt(i, m);
       });

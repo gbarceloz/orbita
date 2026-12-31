@@ -70,17 +70,27 @@ function separar(geo, destino, bloco) {
 }
 
 const COMUM = /* glsl */`
-attribute vec3 desl; attribute vec3 eixo; uniform float uExp; varying float vVoo;
+attribute vec3 desl; attribute vec3 eixo; uniform float uExp; uniform vec4 uDedo; varying float vVoo;
 vec3 abrir(vec3 p){ // cada peça sai na sua hora, dando uma volta em torno de si no caminho
   float hora=fract(dot(desl,vec3(.137,.371,.113))+dot(eixo,vec3(.021,.053,.017)));
   float k=clamp(uExp*1.7-hora*.7,0.,1.); k=k*k*(3.-2.*k); vVoo=4.*k*(1.-k);
   float a=vVoo*(hora-.5)*2.2, c=cos(a), s=sin(a); vec3 q=p-eixo; q=vec3(q.x*c-q.y*s,q.x*s+q.y*c,q.z);
-  return eixo+q+desl*k+vec3(0.,1.,0.)*vVoo*(hora-.5)*9.; }`;
+  vec3 r=eixo+q+desl*k+vec3(0.,1.,0.)*vVoo*(hora-.5)*9.;
+#ifndef SOMBRA
+  // as peças soltas fogem do cursor: cada bloco se afasta inteiro da linha do olhar
+  vec4 mc=modelViewMatrix*vec4(eixo+desl*k,1.); vec2 na=mc.xy/-mc.z-uDedo.xy; float d=length(na), f=exp(-d*d*uDedo.w)*uDedo.z*k;
+  vec3 foge=(vec4(normalize(na+1e-5),.35,0.)*modelViewMatrix).xyz; r+=normalize(foge)*f*15.; vVoo+=f*.7;
+#endif
+  return r; }`;
 
-export async function criarEstacaoDePerto(render) {
-  const uni = { uVar: { value: -80 }, uExp: { value: 0 }, uT: { value: 0 }, uForca: { value: 1 } };
+export async function criarEstacaoDePerto(render, leve) {
+  const uni = { uVar: { value: -80 }, uExp: { value: 0 }, uT: { value: 0 }, uForca: { value: 1 }, uDedo: { value: new THREE.Vector4(0, 0, 0, 200) } };
   const raiz = new THREE.Group();
-  const corpo = await carregarEstacao();
+  const [corpo, luz] = await Promise.all([carregarEstacao(), fetch('./models/estacao-luz.bin').then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null)]);
+  let lido = 0; // luz ambiente por vértice, medida em C++ (cpp/ferramentas/oclusao.cpp)
+  const sombra = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
+  sombra.defines = { SOMBRA: 1 };
+  sombra.onBeforeCompile = (s) => { Object.assign(s.uniforms, uni); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${COMUM}\nvarying float vZ0;`).replace('#include <begin_vertex>', 'vec3 transformed=abrir(position); vZ0=position.z;'); s.fragmentShader = s.fragmentShader.replace('void main() {', 'uniform float uVar; varying float vZ0;\nvoid main() { if(vZ0<uVar) discard;'); };
   const pm = new THREE.PMREMGenerator(render);
   const amb = pm.fromScene(new RoomEnvironment(), 0.04).texture;
 
@@ -117,6 +127,8 @@ void main(){ if(vZ>uVar) discard; float onda=pow(.5+.5*sin(vZ*.09+vF-uT*1.7),14.
       const g = m.geometry, { linhas, desl, eixo } = separar(g, destino, BLOCO[no.name]), pos = g.attributes.position;
       const pinta = (k) => { const c = new Float32Array(k * 3); for (let i = 0; i < k; i++) c.set(cor, i * 3); return new THREE.BufferAttribute(c, 3); };
       g.setAttribute('cor', pinta(pos.count));
+      const temLuz = luz && lido + pos.count <= luz.byteLength;
+      g.setAttribute('luz', new THREE.BufferAttribute(temLuz ? new Uint8Array(luz, lido, pos.count) : new Uint8Array(pos.count).fill(255), 1, true)); lido += pos.count;
       solidas.push(g);
       const h = new THREE.Mesh(g, matHolo); h.frustumCulled = false;
       const p = new Float32Array(linhas.length * 3), d = new Float32Array(linhas.length * 3), x = new Float32Array(linhas.length * 3);
@@ -128,13 +140,20 @@ void main(){ if(vZ>uVar) discard; float onda=pow(.5+.5*sin(vZ*.09+vF-uT*1.7),14.
 
       const mat = m.material = m.material.clone();
       mat.envMap = amb; mat.envMapIntensity = 0.42;
-      if (/celula/.test(mat.name)) { mat.envMapIntensity = 1.1; }
+      const celula = /celula/.test(mat.name); if (celula) mat.envMapIntensity = 1.5;
+      m.castShadow = m.receiveShadow = !leve; m.customDepthMaterial = sombra;
       mat.onBeforeCompile = (s) => {
         Object.assign(s.uniforms, uni);
-        s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${COMUM}\nvarying float vZ0;`)
-          .replace('#include <begin_vertex>', 'vec3 transformed=abrir(position); vZ0=position.z;');
-        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uVar; varying float vZ0;')
+        s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${COMUM}\nattribute float luz; varying float vZ0,vLuz; varying vec3 vO;`)
+          .replace('#include <begin_vertex>', 'vec3 transformed=abrir(position); vZ0=position.z; vLuz=mix(luz,1.,uExp*.6); vO=position;');
+        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uVar; varying float vZ0,vLuz; varying vec3 vO;')
+          .replace('#include <aomap_fragment>', 'float amb=vLuz*vLuz*1.25; reflectedLight.indirectDiffuse*=amb; reflectedLight.indirectSpecular*=amb; reflectedLight.directDiffuse*=.55+.45*vLuz;')
           .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif(vZ0<uVar) discard;')
+          .replace('#include <color_fragment>', celula ? `#include <color_fragment>
+{ vec2 g=vO.xz/vec2(1.05,.52), w=fwidth(g), l=abs(fract(g)-.5); float some=1.-smoothstep(.25,.7,max(w.x,w.y)); // malha das células solares
+  vec2 q=smoothstep(.5-w*1.4-.035,.5-w*.2-.015,l); float fio=max(q.x,q.y)*some; vec2 id=floor(g+.5); float tom=fract(sin(dot(id,vec2(12.9,78.2)))*43758.5);
+  diffuseColor.rgb*=.8+tom*.55*some; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.42,.36,.3),fio*.55); }` : `#include <color_fragment>
+{ vec3 g=vO/vec3(2.2,1.6,2.2), w=fwidth(g); float t=fract(sin(dot(floor(g),vec3(12.9,78.2,37.7)))*43758.5); diffuseColor.rgb*=mix(1.,.9+t*.16,1.-smoothstep(.2,.8,max(w.x,max(w.y,w.z)))); }`)
           .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vec3(1.,.62,.34)*exp(-(vZ0-uVar)*.7)*3.;');
       };
       m.frustumCulled = false;
@@ -157,7 +176,7 @@ void main(){ if(vZ>uVar) discard; float onda=pow(.5+.5*sin(vZ*.09+vF-uT*1.7),14.
   const doca = new THREE.Vector3(24.6, 0, 0);
 
   return {
-    raiz, corpo, holo, uni,
+    raiz, corpo, holo, uni, campo, solidas,
     /** varredura 0 = sólida, 1 = raio-x; aberta 0..1; gramado 0..1; altura sobre o campo em metros; chega 0..1 */
     estado({ varredura, aberta, gramado, altura, chega }, dt, t) {
       uni.uVar.value = varredura <= 0 ? -200 : varredura >= 1 ? 200 : -62 + varredura * 124;
