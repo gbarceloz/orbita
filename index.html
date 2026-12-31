@@ -78,7 +78,7 @@
   <div class="tela">
     <div class="passo baixo" data-de=".06" data-ate=".34">
       <h2 data-palavras>Gente mora ali desde 2 de novembro de 2000</h2>
-      <p>Sem um único dia vazia.</p>
+      <p>Sem um único dia vazia. As auroras passam embaixo da janela.</p>
     </div>
     <div class="passo baixo" data-de=".38" data-ate=".6">
       <h2 data-palavras>O Sol nasce 16 vezes por dia</h2>
@@ -91,17 +91,34 @@
   </div>
 </section>
 
+<section class="cena trilha" data-cena="trilha" id="trajeto-dia" aria-label="O trajeto dela em 24 horas">
+  <div class="tela">
+    <div class="passo esq" data-de=".02" data-ate=".74">
+      <h2 class="grande" data-palavras>Em 24 horas, ela desenha isto</h2>
+      <p>É o trajeto real a partir de agora. A Terra gira por baixo, então cada volta cai em outro lugar.</p>
+      <p class="numero voltas"><span id="n-voltas">0</span></p>
+      <p class="junto">voltas na Terra</p>
+    </div>
+    <div class="passo esq" data-de=".81" data-ate="1.2">
+      <h2 class="grande" data-palavras>Uma hora, passa em cima de você</h2>
+      <p id="t-voltas"></p>
+    </div>
+  </div>
+</section>
+
 <section class="cena raiox" data-cena="raiox" id="estacao" aria-labelledby="t-estacao">
   <div class="tela">
-    <div class="passo esq" data-de=".02" data-ate=".32">
+    <div class="passo esq" data-de=".02" data-ate=".34">
       <h2 id="t-estacao" class="grande" data-palavras>Maior que um campo de futebol</h2>
-      <p>São 109 m por 73 m. O gramado oficial tem 105 m por 68 m.</p>
+      <p>São 109&nbsp;m por 73&nbsp;m. O campo embaixo dela tem 105&nbsp;m por 68&nbsp;m, e os jogadores têm 1,80&nbsp;m.</p>
       <p class="dica">Arraste para girar.</p>
     </div>
-    <div class="passo esq" data-de=".38" data-ate=".86">
+    <div class="passo esq" data-de=".44" data-ate=".84">
       <h2 class="grande" data-palavras>Montada peça por peça, no espaço</h2>
       <p>Nenhum foguete levaria tudo de uma vez. Cada parte subiu separada e foi encaixada lá em cima.</p>
     </div>
+    <svg class="cotas" id="cotas" aria-hidden="true"><g><line/><line/><line/></g><g><line/><line/><line/></g><g class="v"><line/><line/><line/></g><g class="v"><line/><line/><line/></g></svg>
+    <div class="medidas" id="medidas" aria-hidden="true"><b></b><b></b><b class="v"></b><b class="v"></b></div>
     <div class="etiquetas" id="etiquetas">
       <div data-p="16,15,66"><b>Asas solares</b> oito, viram sozinhas para o Sol</div>
       <div data-p="0,6,-38"><b>Viga</b> 94 m, segura tudo</div>
@@ -110,7 +127,7 @@
     </div>
     <div class="passo esq" data-de=".9" data-ate="1.2">
       <h2 class="grande" data-palavras>E dá para ver a olho nu</h2>
-      <p>Mesmo a mais de 400 km de altura.</p>
+      <p>Mesmo a mais de 400&nbsp;km de altura. Naves de carga chegam várias vezes por ano, e às vezes dá para ver as duas juntas.</p>
     </div>
   </div>
 </section>
@@ -196,7 +213,7 @@
 
 <section class="cena fim" data-cena="fim" id="fim" aria-label="Próxima passagem">
   <div class="tela">
-    <p class="letreiro" id="letreiro" aria-hidden="true">Órbita</p>
+    <div class="palco-letreiro" aria-hidden="true"><i class="volteia atras"></i><p class="letreiro" id="letreiro">Órbita</p><i class="volteia"></i></div>
     <div class="despedida">
       <p id="fim-texto"></p>
       <p class="numero" id="fim-conta" aria-hidden="true"></p>

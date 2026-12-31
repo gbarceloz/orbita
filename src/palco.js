@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { Globo, TIPOS } from './globo.js';
 import { criarEstacaoDePerto } from './holograma.js';
 import { criarSol, criarCupula, criarSombra, criarNuvens } from './cenario.js';
+import { criarTrilha, criarAurora, criarCadentes, criarPoeira } from './efeitos.js';
 
 const RAD = Math.PI / 180;
 const { clamp, lerp } = THREE.MathUtils;
@@ -12,7 +13,7 @@ const rampa = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t 
 const janela = (a, b, c, d, x) => rampa(a, b, x) * (1 - rampa(c, d, x));
 
 const NUM = ['r', 'fov', 'ox', 'oy', 'escuro', 'azul', 'pontos', 'onda', 'tam', 'sol', 'perto', 'marca', 's0', 's1', 's2', 's3', 's4',
-  'ax', 'ay', 'aesc', 'arx', 'ary', 'arz', 'avis', 'varre', 'abre', 'grama', 'chave', 'cz', 'cvis', 'sombra', 'sf', 'nuvem', 'nfim'];
+  'ax', 'ay', 'aesc', 'arx', 'ary', 'arz', 'avis', 'varre', 'abre', 'grama', 'altura', 'chega', 'cabe', 'chave', 'trilha', 'tf', 'aurora', 'cadente', 'rastro', 'cz', 'cvis', 'sombra', 'sf', 'nuvem', 'nfim', 'cidade'];
 const nova = () => ({ ...Object.fromEntries(NUM.map((k) => [k, 0])), r: 3, fov: 38, tam: 1, sol: 1, onda: 1, s0: 1, s1: 1, s2: 1, s3: 1, s4: 1, chave: 1, cz: 0.2, d: V().set(0, 0, 1), f: V().set(0, 0, -1), u: V().set(0, 1, 0) });
 const zerar = (o) => { for (const k of NUM) o[k] = 0; o.r = 3; o.fov = 38; o.tam = o.sol = o.onda = o.s0 = o.s1 = o.s2 = o.s3 = o.s4 = o.chave = 1; o.cz = 0.2; return o; };
 
@@ -31,6 +32,9 @@ export class Palco {
     this.cupula = criarCupula(); this.cam.add(this.cupula);
     this.sombra = criarSombra(); this.cena.add(this.sombra.grupo);
     this.nuvens = criarNuvens(); this.cena.add(this.nuvens.malha);
+    this.trilha = criarTrilha(); this.aurora = criarAurora(); this.cadentes = criarCadentes(); this.poeira = criarPoeira(leve);
+    this.cena.add(this.trilha.grupo, this.aurora.grupo, this.cadentes.grupo); this.cam.add(this.poeira.malha);
+    this.vel = 0; this.escalaAtual = 0;
     this.chave = new THREE.DirectionalLight('#dfe6ff', 0); this.chave.position.set(-1.2, 1.4, 1.6); this.cam.add(this.chave, this.chave.target); this.chave.target.position.set(0, 0, -1);
     this.suporte = new THREE.Group(); this.cam.add(this.suporte);
     this.perto = criarEstacaoDePerto(render).then((p) => { this.nave = p; this.suporte.add(p.raiz); opcoes.aoCarregar?.(); });
@@ -79,7 +83,7 @@ export class Palco {
     const r = this.render;
     this.aquecendo = true;
     r.setPixelRatio(1); r.setSize(96, 96, false);
-    for (const [id, p] of [['inicio', 0], ['enxame', 0.3], ['enxame', 0.95], ['janela', 0.3], ['raiox', 0.2], ['raiox', 0.42], ['raiox', 0.7], ['sombra', 0.5], ['mergulho', 0.7], ['noites', 0], ['aovivo', 0], ['fim', 0.5]]) {
+    for (const [id, p] of [['inicio', 0], ['enxame', 0.3], ['enxame', 0.95], ['janela', 0.3], ['trilha', 0.6], ['raiox', 0.2], ['raiox', 0.45], ['raiox', 0.7], ['raiox', 0.93], ['sombra', 0.5], ['mergulho', 0.7], ['noites', 0], ['aovivo', 0], ['fim', 0.5]]) {
       this.quadro(0.0001, { de: id, para: null, k: 0, pDe: p, pPara: 0 });
       await new Promise((ok) => setTimeout(ok));
     }
@@ -119,7 +123,7 @@ export class Palco {
         o.avis = 1; o.aesc = (retrato ? 0.92 : 0.6) * (0.9 + ab * 0.1) + p * p * 1.6;
         o.ax = (retrato ? 0.06 : 0.45) + (1 - ab) * 0.5 - p * 0.2; o.ay = (retrato ? 0.56 : 0.36) + (1 - ab) * 0.16 + p * p * 1.9;
         o.arx = 0.42 - p * 0.7; o.ary = 0.92 + Math.sin(t * 0.09) * 0.16 + (1 - ab) * 0.7 + p * 0.5; o.arz = -0.2 + Math.sin(t * 0.13) * 0.03;
-        o.chave = 1.5;
+        o.chave = 1.5; o.cadente = 1; o.aurora = 1;
         break;
       }
       case 'enxame': {
@@ -133,30 +137,44 @@ export class Palco {
         const net = janela(0.2, 0.25, 0.44, 0.49, p), geo = janela(0.48, 0.54, 0.7, 0.75, p), resto = Math.max(net, geo, chega);
         o.s4 = lerp(1, 0.05, Math.max(geo, chega)); o.s3 = lerp(1, 0.06, Math.max(net, chega)); o.s2 = lerp(1, 0.06, resto); o.s1 = lerp(1, 0.06, resto); o.s0 = 1;
         o.tam = 1.35 + geo * 1.6 + net * 0.35; o.marca = chega;
+        o.rastro = 1 - chega * 0.6 + geo * 0.8;
         o.ox = retrato ? 0 : 0.15 * rampa(0.19, 0.27, p); o.oy = retrato ? 0.16 * rampa(0.19, 0.27, p) : 0;
         break;
       }
       case 'janela': {
-        const a = lerp(108, -62, p); // atravessa a noite, o amanhecer e o dia
-        this.rasante(o, a, 1.24, 0, -47);
-        // depois do meio-dia o "para a frente" continua sendo o sentido da órbita, não o Sol
-        const S = this.globo.sol, an = a * RAD, f = this.v[0].copy(S).multiplyScalar(Math.cos(an)).addScaledVector(this.T, Math.sin(an));
+        // a volta passa perto do polo que está na noite, para as auroras ficarem embaixo da janela
+        const S = this.globo.sol, T = this.v[2].set(0, S.y < 0 ? 1 : -1, 0); T.addScaledVector(S, -S.dot(T)).normalize();
+        T.multiplyScalar(0.86).addScaledVector(this.v[3].crossVectors(S, T), 0.5).normalize();
+        const a = lerp(100, -62, p), an = a * RAD, f = this.v[0];
+        o.d.copy(T).multiplyScalar(Math.cos(an)).addScaledVector(S, -Math.sin(an)).normalize();
+        f.copy(S).multiplyScalar(Math.cos(an)).addScaledVector(T, Math.sin(an));
         o.f.copy(f).multiplyScalar(Math.cos(47 * RAD)).addScaledVector(o.d, -Math.sin(47 * RAD)).normalize();
+        o.u.copy(o.d); o.r = 1.24;
         const passa = rampa(0.84, 1, p);
-        o.fov = 58; o.perto = 1; o.s0 = o.s1 = o.s2 = o.s3 = o.s4 = 0;
+        o.fov = 58; o.perto = 1; o.s0 = o.s1 = o.s2 = o.s3 = o.s4 = 0; o.aurora = 1.5;
         o.cvis = 1; o.cz = lerp(3.1, 2.15, rampa(0, 0.84, p)) - passa * 2.12; o.chave = 0.8;
+        break;
+      }
+      case 'trilha': { // a Terra gira por baixo enquanto a linha se desenha
+        const gira = this.v[1].copy(this.globo.foco).setY(0).normalize().applyAxisAngle(EIXO, (150 - rampa(0, 0.78, p) * 150) * RAD);
+        gira.y = 0.28; const perto = rampa(0.74, 1, p);
+        gira.normalize().lerp(this.v[3].copy(this.globo.foco), perto * 0.7);
+        this.frontal(o, gira, (retrato ? 5.4 : 3.75) - perto * (retrato ? 1.4 : 0.85));
+        o.ox = retrato ? 0 : 0.17; o.oy = retrato ? 0.17 : 0;
+        o.escuro = 0.62; o.azul = 0.35; o.pontos = 0.35; o.s0 = o.s1 = o.s2 = o.s3 = o.s4 = 0; o.sol = 0;
+        o.trilha = 1; o.tf = 0.004 + rampa(0.02, 0.78, p) * 0.996; o.cidade = 1;
         break;
       }
       case 'raiox': {
         this.rasante(o, 74, 1.55, 24, retrato ? -30 : -33);
-        o.fov = 36; o.escuro = 0.25; o.azul = 0.5; o.perto = 0.6; o.s0 = o.s1 = o.s2 = o.s3 = o.s4 = 0; o.sol = 0;
-        const topo = janela(0.0, 0.1, 0.27, 0.38, p);
-        const abre = janela(0.5, 0.64, 0.8, 0.92, p);
-        o.avis = 1; o.aesc = (retrato ? 0.88 : 0.67) - abre * (retrato ? 0.16 : 0.13) + topo * (retrato ? 0 : 0.04);
-        o.ax = retrato ? 0 : 0.42; o.ay = (retrato ? 0.36 : 0.1) - abre * 0.04;
-        o.arx = lerp(0.46, 1.18, topo); o.ary = lerp(0.95 + p * 0.3 + rampa(0.34, 0.6, p) * 0.36 + rampa(0.84, 1, p) * 0.7, 1.28 + p * 0.5, topo); o.arz = 0;
-        o.grama = janela(0.06, 0.2, 0.28, 0.36, p); o.varre = janela(0.34, 0.5, 0.88, 0.99, p); o.abre = abre;
-        o.chave = 3.4;
+        o.fov = 36; o.escuro = 0.25; o.azul = 0.5; o.perto = 0.6; o.s0 = o.s1 = o.s2 = o.s3 = o.s4 = 0; o.sol = 0; o.chave = 3.4; o.cadente = 1;
+        // 1) desce até quase tocar o campo  2) raio-x e peças  3) remonta e recebe um cargueiro
+        const campo = 1 - rampa(0.33, 0.41, p), desce = rampa(0.08, 0.27, p);
+        o.avis = 1; o.cabe = 1; o.aesc = 1;
+        o.grama = rampa(-0.02, 0.1, p) * campo; o.altura = lerp(54, 15, desce) + (1 - campo) * 60;
+        o.varre = janela(0.4, 0.5, 0.86, 0.94, p); o.abre = janela(0.5, 0.63, 0.72, 0.87, p); o.chega = clamp((p - 0.83) / 0.165, 0, 1);
+        o.arx = lerp(lerp(0.42, 0.74, desce), 0.5, 1 - campo); o.arz = 0;
+        o.ary = 0.72 + rampa(0.02, 0.3, p) * 0.36 + rampa(0.4, 0.64, p) * 0.3 + rampa(0.72, 1, p) * 0.95;
         break;
       }
       case 'sombra': {
@@ -176,19 +194,19 @@ export class Palco {
         break;
       }
       case 'noites': {
-        this.rasante(o, 62, 1.7, 40, -36); o.fov = 42; o.perto = 0.7; o.s0 = o.s1 = o.s2 = o.s3 = o.s4 = 0.5; o.sol = 0.6;
+        this.rasante(o, 62, 1.7, 40, -36); o.fov = 42; o.perto = 0.7; o.s0 = o.s1 = o.s2 = o.s3 = o.s4 = 0.5; o.sol = 0.6; o.cadente = 1; o.aurora = 1;
         break;
       }
       case 'aovivo': {
         const c = this.globo.livre.position;
         this.frontal(o, this.v[1].copy(c), c.length() * (retrato ? 1.75 : 1));
         o.ox = retrato ? 0 : 0.14; o.oy = retrato ? 0.015 : 0; o.marca = 1; o.fov = 38; o.sol = 0.8;
-        const l = this.globo.ligados; TIPOS.forEach((k, i) => { o[`s${i}`] = l[k]; });
+        o.rastro = 0.14; o.aurora = 1; const l = this.globo.ligados; TIPOS.forEach((k, i) => { o[`s${i}`] = l[k]; });
         break;
       }
       case 'fim': {
         this.rasante(o, 47 - rampa(0, 1, p) * 15, 1.16, 0, (retrato ? -27 : -30) + p * 1.5);
-        o.fov = 40; o.perto = 1; o.s0 = o.s1 = o.s2 = o.s3 = o.s4 = 0;
+        o.fov = 40; o.perto = 1; o.s0 = o.s1 = o.s2 = o.s3 = o.s4 = 0; o.cadente = 1; o.aurora = 1;
         break;
       }
     }
@@ -203,6 +221,31 @@ export class Palco {
     arco(a.d, b.d, o.d); arco(a.f, b.f, o.f);
     o.u.copy(a.u).lerp(b.u, k); if (o.u.lengthSq() < 1e-4) o.u.copy(b.u); o.u.normalize();
     return o;
+  }
+
+  /**
+   * Acha tamanho e posição para a Estação (aberta ou não, com ou sem campo) caber inteira no espaço livre da tela:
+   * abaixo do menu, acima da régua e ao lado do texto.
+   */
+  enquadrar(P, mw, mh, d, dt, saida) {
+    const ret = this.asp < 0.9, x0 = ret ? -0.95 : -1 + 2 * Math.min(0.47, (this.w * 0.045 + 600) / this.w), x1 = ret ? 0.95 : 0.955, y1 = 1 - (2 * (ret ? 76 : 96)) / this.h, y0 = ret ? -0.02 : -1 + (2 * 92) / this.h;
+    const e = this.eu ??= new THREE.Euler(), q = this.qf ??= new THREE.Quaternion(), v = this.v[11];
+    q.setFromEuler(e.set(P.arx, P.ary + this.giro, P.arz));
+    let s = this.sFit || 0.0006, px = 0, py = 0;
+    const g = Math.min(1, P.grama * 2);
+    for (let volta = 0; volta < 4; volta++) {
+      let a = 9, b = -9, c = 9, h = -9;
+      const ver = (x, y, z) => { v.set(x, y, z).applyQuaternion(q).multiplyScalar(s); const w = d - v.z, X = (v.x + px) / (w * mw), Y = (v.y + py) / (w * mh); if (X < a) a = X; if (X > b) b = X; if (Y < c) c = Y; if (Y > h) h = Y; };
+      const ab = P.abre;
+      for (const i of [-1, 1]) for (const j of [-1, 1]) { ver(i * (35 + ab * 13), 20 + ab * 5, j * (55 + ab * 22)); ver(i * (35 + ab * 13), -10 + ab * 5, j * (55 + ab * 22)); if (g > 0.01) ver(i * 38 * g, -P.altura * g, j * 57 * g); }
+      ver(-48 - ab * 6, -ab * 22 - 14, 0); ver(24 + ab * 6, -ab * 22 - 14, 0); if (P.chega > 0.6) ver(34, 0, 0);
+      const k = Math.min((x1 - x0) / (b - a), (y1 - y0) / (h - c));
+      s *= k; px = (px + ((x0 + x1) / 2 - (a + b) / 2) * mw * d) ; py = (py + ((y0 + y1) / 2 - (c + h) / 2) * mh * d);
+    }
+    // girar com o dedo não faz a Estação "respirar": o tamanho acompanha com calma
+    this.sFit = this.sFit ? this.sFit + (s - this.sFit) * (1 - Math.exp(-dt * 7)) : s;
+    if (s < this.sFit) this.sFit = s;
+    saida.s = this.sFit; saida.x = px; saida.y = py; return saida;
   }
 
   /** Um quadro. `onde` = { de, para, k, pDe, pPara } vem do roteiro. */
@@ -233,7 +276,7 @@ export class Palco {
     const lig = g.uni.uLiga.value; for (let i = 0; i < 5; i++) lig[i] = P[`s${i}`];
     this.chave.intensity = P.chave * (P.avis > 0 || P.cvis > 0 ? 1 : 0);
     g.vivo = livre; g.ctrl.enabled = livre;
-    g.marcar(P.marca, onde.de === 'aovivo' && onde.k < 0.5);
+    g.marcar(P.marca, onde.de === 'aovivo' && onde.k < 0.5, P.cidade > 0.5);
 
     // Estação de perto, presa à câmera
     const mh = Math.tan(fov / 2), mw = mh * this.asp;
@@ -241,12 +284,14 @@ export class Palco {
       const v = P.avis > 0.01 && P.aesc > 0.01;
       this.suporte.visible = v;
       if (v) {
-        const d = 0.09, s = (P.aesc * Math.min(mw, mh * 1.35) * d) / 54.8;
+        const d = 0.09; let s = (P.aesc * Math.min(mw, mh * 1.35) * d) / 54.8 * Math.min(1, P.avis * 1.2), x = (P.ax + P.ox * 2) * mw * d, y = P.ay * mh * d;
         this.giro += this.giroV * dt; this.giroV *= Math.exp(-dt * 2.4);
-        this.suporte.position.set((P.ax + P.ox * 2) * mw * d + this.mx * 0.0012, P.ay * mh * d - this.my * 0.0008, -d);
-        this.suporte.scale.setScalar(s * Math.min(1, P.avis * 1.2));
-        this.suporte.rotation.set(P.arx, P.ary + this.giro * (P.chave > 2 ? 1 : 0), P.arz);
-        this.nave.estado(P.varre, P.abre, P.grama, this.t);
+        if (P.cabe > 0.001) { const f = this.enquadrar(P, mw, mh, d, dt, this.saida ??= {}), k = P.cabe; s = lerp(s, f.s * Math.min(1, P.avis * 1.2), k); x = lerp(x, f.x, k); y = lerp(y, f.y, k); } else this.sFit = 0;
+        this.suporte.position.set(x + this.mx * 0.0012, y - this.my * 0.0008, -d);
+        this.suporte.scale.setScalar(Math.max(s, 1e-7));
+        this.suporte.rotation.set(P.arx, P.ary + this.giro * P.cabe, P.arz);
+        this.altura = P.altura;
+        this.nave.estado({ varredura: P.varre, aberta: P.abre, gramado: P.grama, altura: P.altura, chega: P.chega }, dt, this.t);
       }
     }
     const cu = this.cupula; cu.visible = P.cvis > 0.02;
@@ -260,6 +305,9 @@ export class Palco {
     this.brilhoVisto = so.atualizar(P.sombra, rampa(0.08, 0.92, P.sf), this.t);
     const nu = this.nuvens; nu.malha.visible = P.nuvem > 0.01;
     nu.uni.uP.value = P.nuvem; nu.uni.uFim.value = rampa(0.62, 0.97, P.nfim); nu.uni.uAsp.value = this.asp; nu.uni.uT.value = this.t;
+    g.uni.uRastro.value = P.rastro * 95; g.rastros.visible = P.rastro > 0.05;
+    this.trilha.atualizar(P.trilha, P.tf, this.t); this.aurora.atualizar(P.aurora, g.sol, this.t);
+    this.cadentes.atualizar(P.cadente, this.asp, dt); this.poeira.atualizar(this.aquecendo ? 2 : this.vel * (1 - P.nfim), dt);
     this.sol.atualizar(cam, g.sol, this.asp, P.sol, this.t);
     this.render.render(this.cena, cam);
   }
@@ -271,4 +319,4 @@ export class Palco {
     out.x = ((v.x + 1) / 2) * this.w; out.y = ((1 - v.y) / 2) * this.h; return out;
   }
 }
-const IDENT = new THREE.Quaternion();
+const IDENT = new THREE.Quaternion(), EIXO = new THREE.Vector3(0, 1, 0);

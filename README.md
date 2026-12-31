@@ -32,6 +32,8 @@ As órbitas ficam guardadas no navegador por 6 horas, como o CelesTrak pede.
 - `src/palco.js`: a câmera; cada capítulo é uma tomada em `tomada()`, e entre dois capítulos elas se misturam
 - `src/globo.js`: Terra, atmosfera, estrelas e satélites
 - `src/holograma.js`: a Estação sólida, em raio-x e desmontada
+- `src/campo.js`: o campo de futebol em escala, com o jogo e a sombra da Estação
+- `src/efeitos.js`: trajeto de 24 horas, auroras, estrelas cadentes e poeira
 - `src/cenario.js`: Sol, janela da cúpula, esquema da sombra e nuvens
 - `src/ceu.js`: trajeto desenhado sobre o horizonte
 - `src/som.js`: som ambiente, gerado na hora

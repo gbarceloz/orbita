@@ -20,6 +20,7 @@ export const deLatLon = (lat, lon, r = 1) => {
   const a = (lat * Math.PI) / 180, o = (lon * Math.PI) / 180;
   return new THREE.Vector3(r * Math.cos(a) * Math.cos(o), r * Math.sin(a), -r * Math.cos(a) * Math.sin(o));
 };
+const EIXO = new THREE.Vector3(0, 1, 0);
 const semMovimento = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 let modelo; // o GLB do Blender é baixado uma vez e usado no globo e na seção da Estação
@@ -32,7 +33,8 @@ const terraVert = /* glsl */`
 varying vec2 vUv; varying vec3 vN; varying vec3 vP;
 void main(){ vUv=uv; vN=normalize(mat3(modelMatrix)*normal); vec4 w=modelMatrix*vec4(position,1.); vP=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`;
 const terraFrag = /* glsl */`
-uniform sampler2D dia, noite, rel; uniform vec3 sol; uniform float uEscuro, uGiro, uPerto; varying vec2 vUv; varying vec3 vN; varying vec3 vP;
+uniform sampler2D dia, noite, rel; uniform vec3 sol; uniform float uEscuro, uGiro, uPerto, uRelogio; varying vec2 vUv; varying vec3 vN; varying vec3 vP;
+float sorte(vec2 p){ return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453); }
 void main(){
   vec3 N=normalize(vN), V=normalize(cameraPosition-vP);
   float s=dot(N,sol);
@@ -57,6 +59,10 @@ void main(){
   vec3 cid=texture2D(noite,vUv).rgb;
   cor+=pow(cid,vec3(1.3))*vec3(1.6,1.12,.7)*n*(1.-nuvem*.65)*(1.7+uPerto*1.6);
   cor+=pow(texture2D(noite,vUv,3.5).rgb,vec3(1.4))*vec3(1.,.55,.25)*n*(.5+uPerto*.6);        // brilho difuso das cidades
+  // tempestades: alguns blocos de nuvem piscam por dentro
+  vec2 cel=floor(uvN*vec2(110.,55.)), den=fract(uvN*vec2(110.,55.))-.5; float tempo=uRelogio*1.7+sorte(cel)*50.;
+  float raio=step(.965,sorte(cel+floor(tempo)))*step(.55,sorte(cel*1.7+3.)); float pisca=exp(-fract(tempo)*7.)*(.55+.45*sin(fract(tempo)*70.));
+  cor+=vec3(.62,.72,1.)*raio*max(pisca,0.)*exp(-dot(den,den)*15.)*(.25+nuvem*2.6)*step(.05,nuvem+.02)*n*uPerto;
   float borda=pow(1.-max(dot(N,V),0.),3.2);
   vec3 ar=mix(vec3(.1,.14,.4),mix(vec3(1.,.5,.26),vec3(.42,.62,1.),smoothstep(-.02,.35,s)),smoothstep(-.3,.05,s));
   cor=mix(cor,ar,borda*mix(.28,.8,smoothstep(-.25,.2,s)));
@@ -113,6 +119,20 @@ varying vec4 vC;
 void main(){ float d=length(gl_PointCoord-.5); if(d>.5) discard; gl_FragColor=vec4(vC.rgb,vC.a*smoothstep(.5,.25,d));
 #include <colorspace_fragment>
 }`;
+const rastroVert = /* glsl */`
+attribute vec3 position0; attribute vec3 vel; attribute float t0; attribute float tipo; attribute float ponta;
+uniform float uT, uOnda, uRastro; uniform vec3 uFoco; uniform float uLiga[5]; uniform vec3 uCor[5];
+varying vec4 vC;
+void main(){
+  float dt=uT-t0-ponta*uRastro; vec3 p=position0; float r=length(p);
+  vec3 a=-${MU.toExponential(6)}*p/(r*r*r); p+=vel*dt+.5*a*dt*dt;
+  int k=int(tipo+.5); float on=0.; vec3 c=vec3(1.); for(int i=0;i<5;i++) if(i==k){ on=uLiga[i]; c=uCor[i]; }
+  float ang=acos(clamp(dot(p/r,uFoco),-1.,1.))/3.14159;
+  gl_Position=projectionMatrix*modelViewMatrix*vec4(p,1.);
+  vC=vec4(c,(1.-ponta)*.55*on*smoothstep(0.,.05,uOnda*1.25-ang));
+  if(vC.a<.004&&ponta<.5||r<.5||on<.03) gl_Position=vec4(2.,2.,2.,1.);
+}`;
+const rastroFrag = 'varying vec4 vC; void main(){ gl_FragColor=vC;\n#include <colorspace_fragment>\n}';
 // Os continentes desenhados em pontos de luz.
 const ptVert = /* glsl */`
 uniform sampler2D rel; uniform float uPontos, uPx, uRelogio, uAlt; uniform vec3 uFoco, sol; attribute vec2 onde; varying float vA; varying vec3 vCor;
@@ -154,7 +174,7 @@ export class Globo {
     this.cursor = 0;
     this.base = Date.now();
 
-    const r = this.render = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
+    const r = this.render = new THREE.WebGLRenderer({ antialias: true, alpha: false, stencil: true, powerPreference: 'high-performance' });
     r.setClearColor('#03040b', 1);
     r.toneMapping = THREE.ACESFilmicToneMapping; // só vale para a Estação; os outros materiais são próprios
     r.toneMappingExposure = 1.05;
@@ -199,7 +219,7 @@ export class Globo {
     };
     const rel = { value: ler('relevo-oceano-nuvens.jpg') };
     const sol = { value: this.sol };
-    this.uTerra = { dia: { value: ler('dia.jpg', true) }, noite: { value: ler('noite.jpg', true) }, rel, sol, uEscuro: { value: 0 }, uGiro: { value: 0 }, uPerto: { value: 0 } };
+    this.uTerra = { dia: { value: ler('dia.jpg', true) }, noite: { value: ler('noite.jpg', true) }, rel, sol, uEscuro: { value: 0 }, uGiro: { value: 0 }, uPerto: { value: 0 }, uRelogio: { value: 0 } };
     this.uAr = { sol, uAzul: { value: 0 } };
     const geo = new THREE.SphereGeometry(1, this.leve ? 160 : 288, this.leve ? 80 : 144);
     this.terra = new THREE.Mesh(geo, new THREE.ShaderMaterial({ vertexShader: terraVert, fragmentShader: terraFrag, uniforms: this.uTerra }));
@@ -242,17 +262,21 @@ export class Globo {
   }
 
   montarSatelites() {
-    const g = this.geo = new THREE.BufferGeometry();
-    const at = (n, k) => { const a = new THREE.BufferAttribute(new Float32Array(MAX * k), k); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); return a.array; };
+    const g = this.geo = new THREE.InstancedBufferGeometry(), gl = this.geoRastro = new THREE.InstancedBufferGeometry();
+    // pontos e rastros leem os mesmos dados, enviados uma vez só para a placa de vídeo
+    const at = (n, k) => { const a = new THREE.InstancedBufferAttribute(new Float32Array(MAX * k), k); a.setUsage(THREE.DynamicDrawUsage); g.setAttribute(n, a); gl.setAttribute(n === 'position' ? 'position0' : n, a); return a.array; };
     this.p = at('position', 3); this.v = at('vel', 3); this.t0 = at('t0', 1); this.tipo = at('tipo', 1);
-    g.setDrawRange(0, 0);
+    g.setDrawRange(0, 1); g.instanceCount = 0;
+    gl.setAttribute('position', new THREE.BufferAttribute(new Float32Array(6), 3)); gl.setAttribute('ponta', new THREE.BufferAttribute(new Float32Array([0, 1]), 1)); gl.instanceCount = 0;
     this.uni = {
       uT: { value: 0 }, uPx: this.uPt.uPx, uSol: { value: new THREE.Vector3() },
-      uLiga: { value: [1, 1, 1, 1, 1] }, uOnda: { value: 1 }, uTam: { value: 1 }, uFoco: { value: this.focoEci }, uCor: { value: TIPOS.map((t) => new THREE.Color(CORES[t])) },
+      uLiga: { value: [1, 1, 1, 1, 1] }, uOnda: { value: 1 }, uTam: { value: 1 }, uRastro: { value: 0 }, uFoco: { value: this.focoEci }, uCor: { value: TIPOS.map((t) => new THREE.Color(CORES[t])) },
     };
     const m = new THREE.Points(g, new THREE.ShaderMaterial({ vertexShader: satVert, fragmentShader: satFrag, uniforms: this.uni, transparent: true, depthWrite: false }));
     m.frustumCulled = false;
-    this.eci.add(m);
+    this.rastros = new THREE.LineSegments(gl, new THREE.ShaderMaterial({ vertexShader: rastroVert, fragmentShader: rastroFrag, uniforms: this.uni, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    this.rastros.frustumCulled = false; this.rastros.visible = false;
+    this.eci.add(m, this.rastros);
   }
 
   fio(cor, largura, opacidade = 1, tracos) {
@@ -303,7 +327,7 @@ export class Globo {
       this.tipo[i] = s.tipo;
       this.propagar(i, t);
     }
-    this.geo.setDrawRange(0, this.sats.length);
+    this.geo.instanceCount = this.geoRastro.instanceCount = this.sats.length;
     this.geo.attributes.tipo.needsUpdate = true;
   }
 
@@ -343,6 +367,16 @@ export class Globo {
     linha.geometry = new LineGeometry();
     linha.geometry.setPositions(pts);
     linha.visible = true;
+  }
+
+  /** O ponto do chão embaixo da Estação, minuto a minuto, pelas próximas 24 horas. */
+  trilhaDoDia(ms) {
+    const pts = [];
+    for (let i = 0; i <= 1440; i++) {
+      const t = ms + i * 60_000, e = this.estadoEci(this.iss, t);
+      if (e) pts.push(paraCena(e.position, new THREE.Vector3()).applyAxisAngle(EIXO, -gstime(new Date(t))));
+    }
+    return pts;
   }
 
   // ---------- comandos
@@ -481,7 +515,7 @@ export class Globo {
     this.focoEci.copy(this.foco).applyQuaternion((this.qInv ??= new THREE.Quaternion()).copy(this.eci.quaternion).invert());
     this.luz.position.copy(this.sol).multiplyScalar(10);
     this.uni.uT.value = (ms - this.base) / 1000;
-    this.uPt.uRelogio.value = t;
+    this.uPt.uRelogio.value = t; this.uTerra.uRelogio.value = t % 600;
     this.uTerra.uGiro.value = (t * 0.000012) % 1;
 
     if (this.iss) {
@@ -513,15 +547,15 @@ export class Globo {
   }
 
   /** Órbitas, cidade e nomes só aparecem quando o capítulo pede. */
-  marcar(forca, nomes) {
+  marcar(forca, nomes, soCidade = false) {
     const on = forca > 0.02;
     this.estacao.visible = on && !!this.pIss;
     this.orbita.visible = on && this.orbita.geometry.attributes.instanceStart != null;
-    this.circulo.visible = this.pino.visible = nomes && !!this.cidade;
+    this.circulo.visible = nomes && !!this.cidade; this.pino.visible = (nomes || soCidade) && !!this.cidade;
     this.orbita.material.opacity = 0.9 * forca;
     if (!nomes) this.orbitaSel.visible = false;
     if (on && this.pIss) this.rotular(this.rotIss, this.pIss, 0, 26); else this.rotIss.hidden = true;
-    if (nomes && this.cidade) this.rotular(this.rotCidade, this.pino.position, 12, -10); else this.rotCidade.hidden = true;
+    if ((nomes || soCidade) && this.cidade) this.rotular(this.rotCidade, this.pino.position, 12, -10); else this.rotCidade.hidden = true;
     if (nomes && this.naDica != null) {
       const j = this.naDica * 3, q = this.uni.uT.value - this.t0[this.naDica];
       this.rotular(this.dica, new THREE.Vector3(this.p[j] + this.v[j] * q, this.p[j + 1] + this.v[j + 1] * q, this.p[j + 2] + this.v[j + 2] * q).applyQuaternion(this.eci.quaternion), 12, -10);

@@ -76,6 +76,8 @@ function calcular() {
   responder(visiveis);
   tabela();
   mostrarSel();
+  const n = passagens.length, v = visiveis.length;
+  $('t-voltas').textContent = `Nos próximos 10 dias ela cruza o céu de ${cidade.nome} ${n} ${plural(n, 'vez', 'vezes')}. ${v ? `Em ${v === 1 ? 'uma' : v} delas dá para ver.` : 'Desta vez, sempre de dia ou na sombra.'}`;
 }
 
 function responder(visiveis) {
@@ -336,6 +338,7 @@ function usarIss(tle, fonte) {
   iss = novo;
   issRec = criarSatrec(novo);
   globo?.definirIss(novo);
+  palco?.trilha.tracar(globo.trilhaDoDia(Date.now()));
   const ep = epocaTle(novo.l1), dias = (Date.now() - ep) / DIA;
   $('origem').textContent = `Órbita medida em ${new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(ep).replace('.', '')} (${fonte})${dias > 7 ? ': desatualizada, os horários podem errar' : ''}`;
   $('origem').classList.toggle('velha', dias > 7);
@@ -367,7 +370,7 @@ function abrir() {
 setTimeout(abrir, 9000); // rede lenta não prende ninguém do lado de fora
 
 // ---------- régua de capítulos
-const CAPITULOS = [['inicio', 'Início', ['inicio']], ['satelites', 'Satélites', ['enxame']], ['abordo', 'A bordo', ['janela']], ['estacao', 'A Estação', ['raiox']], ['porque', 'A luz', ['sombra']], ['passagens', 'Seu céu', ['mergulho', 'ceu']], ['dez-dias', '10 dias', ['noites']], ['aovivo', 'Ao vivo', ['aovivo', 'fim']]];
+const CAPITULOS = [['inicio', 'Início', ['inicio']], ['satelites', 'Satélites', ['enxame']], ['abordo', 'A bordo', ['janela']], ['trajeto-dia', '24 horas', ['trilha']], ['estacao', 'A Estação', ['raiox']], ['porque', 'A luz', ['sombra']], ['passagens', 'Seu céu', ['mergulho', 'ceu']], ['dez-dias', '10 dias', ['noites']], ['aovivo', 'Ao vivo', ['aovivo', 'fim']]];
 const marcos = CAPITULOS.map(([alvo, nome, cenas]) => {
   const a = no('a', { href: `#${alvo}`, 'aria-label': nome }, no('span', { 'aria-hidden': 'true' }, nome));
   $('regua').append(a);
@@ -418,6 +421,7 @@ const guardado = new Map(); // só escreve no DOM o que mudou
 function css(el, nome, v) { const k = `${el.id}${nome}`; if (guardado.get(k) !== v) { guardado.set(k, v); el.style.setProperty(nome, v); } }
 function texto(id, v) { const e = $(id); if (e.textContent !== v) e.textContent = v; }
 const faixa = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const cotas = { linhas: [...$('cotas').children], nomes: [...$('medidas').children], on: false };
 const vivoTexto = document.querySelector('.vivo-texto'); vivoTexto.id = 'vivo-texto';
 const pecas = [...$('etiquetas').children].map((e) => ({ e, p: e.dataset.p.split(',').map(Number), o: {} }));
 let ultimo = 0, totalVisto = 0;
@@ -458,7 +462,7 @@ function quadro(agora) {
   }
   const n = C('noites');
   if (n.perto) { css($('mesa'), '--m', parado ? '1' : faixa(0.05, 0.8, Math.min(1, n.entra + (n.p > 0 ? 1 : 0))).toFixed(3)); if (n.entra > 0.45) $('mesa').classList.add('vista'); }
-  const f = C('fim'); if (f.perto) css($('letreiro'), '--p', parado ? '1' : faixa(0, 0.9, f.p).toFixed(4));
+  const f = C('fim'); if (f.perto) css(document.querySelector('.fim .tela'), '--p', parado ? '1' : faixa(0, 0.9, f.p).toFixed(4));
   const h = C('inicio');
   if (h.perto && !parado && innerWidth > 900) { const k = faixa(0, 0.9, h.p), e = h.el.querySelector('.tela'); if (h.k !== k) { h.k = k; e.style.opacity = 1 - k; e.style.transform = k ? `translate3d(0,${(-k * 120).toFixed(1)}px,0)` : ''; e.style.visibility = k > 0.99 ? 'hidden' : ''; } }
   const q = C('enxame'); if (q.perto && q.entra > 0.55 && contagemTotal()) { const s = num.format(contagemTotal()); if (s !== totalVisto) { totalVisto = s; odometro($('total'), s); } }
@@ -472,11 +476,33 @@ function quadro(agora) {
   if (coberto) { globo.vivo = false; return; }
   if (palco.aquecendo) return;
   if (aberto) palco.vigiar(ms);
+  palco.vel = roteiro.vel;
   palco.quadro(dt, onde);
+  const tr = C('trilha'); if (tr.perto) odometro($('n-voltas'), Math.max(0, faixa(0.02, 0.78, tr.p) * 15.5).toFixed(1).replace('.', ',').padStart(4, '\u2007'));
   document.documentElement.dataset.nivel = palco.nivel;
 
+  // medidas da Estação e do campo, presas ao 3D
+  const x = C('raiox'), md = x.perto && palco.nave ? faixa(0.13, 0.24, x.p) * (1 - faixa(0.31, 0.35, x.p)) : 0;
+  if (md > 0 || cotas.on) {
+    cotas.on = md > 0;
+    const alt = palco.altura ?? 20;
+    // [metros, meio-comprimento, eixo, afastamento, altura, quer a borda de cima da tela?]
+    [[109, 54.6, 'z', 45, 8, true], [73, 36.5, 'x', 66, 8, false], [105, 52.5, 'z', 42, -alt, false], [68, 34, 'x', 60, -alt, true]].forEach(([m, h, eixo, af, y, cima], i) => {
+      const pt = (a, b, o) => (eixo === 'z' ? palco.naTela(b, y, a, o) : palco.naTela(a, y, b, o));
+      const p1 = { ...pt(0, af, {}) }, p2 = { ...pt(0, -af, {}) }, lado = i === 1 || i === 3 ? (i === 1 ? (p1.x > p2.x ? 1 : -1) : (p1.x > p2.x ? -1 : 1)) : (p1.y < p2.y) === cima ? 1 : -1;
+      const k = faixa(i * 0.12, i * 0.12 + 0.6, md), a = pt(-h * k, af * lado, {}), b = pt(h * k, af * lado, {});
+      const dx = b.x - a.x, dy = b.y - a.y, n = Math.hypot(dx, dy) || 1, ux = (-dy / n) * 7, uy = (dx / n) * 7, L = cotas.linhas[i].children;
+      const por = (e, x1, y1, x2, y2) => { e.setAttribute('x1', x1.toFixed(1)); e.setAttribute('y1', y1.toFixed(1)); e.setAttribute('x2', x2.toFixed(1)); e.setAttribute('y2', y2.toFixed(1)); };
+      por(L[0], a.x, a.y, b.x, b.y); por(L[1], a.x - ux, a.y - uy, a.x + ux, a.y + uy); por(L[2], b.x - ux, b.y - uy, b.x + ux, b.y + uy);
+      cotas.linhas[i].style.opacity = Math.min(1, k * 3) * Math.min(1, md * 3);
+      const e = cotas.nomes[i], t = `${Math.round(m * k)} m`; if (e.textContent !== t) e.textContent = t;
+      e.style.opacity = Math.min(1, k * 2) * Math.min(1, md * 3);
+      e.style.transform = `translate3d(${Math.min(innerWidth - 90, Math.max(8, (a.x + b.x) / 2)).toFixed(1)}px,${((a.y + b.y) / 2).toFixed(1)}px,0) translate(-50%,-50%)`;
+    });
+  }
+
   // nomes das peças, presos ao modelo
-  const x = C('raiox'), ab = x.perto ? faixa(0.56, 0.66, x.p) * (1 - faixa(0.8, 0.86, x.p)) : 0;
+  const ab = x.perto ? faixa(0.6, 0.67, x.p) * (1 - faixa(0.72, 0.77, x.p)) : 0;
   if (ab > 0 || pecas.on) {
     pecas.on = ab > 0;
     const larg = innerWidth > 900 ? 196 : 138, afasta = innerWidth > 900 ? 62 : 36;
