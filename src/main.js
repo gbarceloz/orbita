@@ -380,6 +380,8 @@ $('som').addEventListener('click', async () => { const on = await som.alternar()
 function regua() {
   const meio = roteiro.y + roteiro.vh * 0.5;
   marcos.forEach((m, i) => {
+    if (m.sumiu !== (m.cenas[0].alt === 0)) { m.sumiu = m.cenas[0].alt === 0; m.a.hidden = m.sumiu; }
+    if (m.sumiu) return;
     const ini = m.cenas[0].topo, fim = m.cenas.at(-1).topo + m.cenas.at(-1).alt, p = Math.min(1, Math.max(0, (meio - ini) / (fim - ini)));
     if (Math.abs(p - m.p) > 0.002 || (p !== m.p && (p === 0 || p === 1))) { m.p = p; m.a.style.setProperty('--p', p.toFixed(3)); }
     if (meio >= ini && meio < fim && capitulo !== i) {
@@ -437,7 +439,7 @@ function quadro(agora) {
   const c = C('ceu');
   if (c.perto) {
     const p = parado ? 0 : c.p, tela = $('quintal');
-    css(tela, '--surge', (c.p > 0 || !palco || parado ? palco && !parado ? faixa(0, 0.035, c.p) : 1 : 0).toFixed(3));
+    css(tela, '--surge', (palco && !parado ? faixa(0.84, 0.99, c.entra) : 1).toFixed(3)); // surge por cima das nuvens, pouco antes de prender
     const noite = faixa(0.26, 0.42, p); css(tela, '--noite', noite.toFixed(3)); css(tela, '--noite2', noite.toFixed(3));
     const casas = tela.querySelector('.casas'); casas.style.transform = `translate3d(${(-(palco?.mx ?? 0) * 9).toFixed(1)}px,0,0) scale(${(1.03 + (1 - faixa(0, 0.2, p)) * 0.12).toFixed(4)})`;
     if (!ceu.tocar(agora) && sel?.visivel) {

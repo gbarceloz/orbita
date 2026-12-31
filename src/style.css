@@ -307,4 +307,4 @@ footer h2 { font-size: 20px; color: var(--luz); margin-bottom: 10px; }
   .letreiro { --p: 1; }
 }
 .sem3d .enxame, .sem3d .bordo, .sem3d .raiox, .sem3d .sombra { height: 300svh; }
-.sem3d .vivo, .sem3d .etiquetas, .sem3d .visto, .sem3d .raiox .dica { display: none; }
+.sem3d .topo a[href="#aovivo"], .sem3d .vivo, .sem3d .etiquetas, .sem3d .visto, .sem3d .raiox .dica { display: none; }

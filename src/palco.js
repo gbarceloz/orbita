@@ -114,7 +114,7 @@ export class Palco {
     switch (id) {
       case 'inicio': {
         const ab = 1 - (1 - this.abertura) ** 3;
-        this.rasante(o, 43 - ab * 9.5 - p * 5, 1.2 + p * 0.25, retrato ? -4 : 8, (retrato ? -31 : -30.5) + p * 9);
+        this.rasante(o, 43 - ab * 9.5 - p * 5, 1.2 + p * 0.25, retrato ? -4 : 11, (retrato ? -31 : -30.5) + p * 9);
         o.fov = 40; o.perto = 1; o.s4 = o.s3 = o.s2 = o.s1 = 0.0; o.s0 = 0;
         o.avis = 1; o.aesc = (retrato ? 0.92 : 0.6) * (0.9 + ab * 0.1) + p * p * 1.6;
         o.ax = (retrato ? 0.06 : 0.45) + (1 - ab) * 0.5 - p * 0.2; o.ay = (retrato ? 0.56 : 0.36) + (1 - ab) * 0.16 + p * p * 1.9;
@@ -168,13 +168,13 @@ export class Palco {
         o.escuro = 0.12; o.sombra = 1; o.sf = p; o.sol = 0; o.s0 = o.s1 = o.s2 = o.s3 = o.s4 = 0; o.azul = 0.12;
         break;
       }
-      case 'mergulho': {
-        this.frontal(o, this.v[1].copy(this.globo.foco).addScaledVector(this.T, 0.02), 1.035 + 2.2 * (1 - rampa(0, 1, p)) ** 2);
-        o.u.copy(this.v[5].set(0, 1, 0).applyAxisAngle(o.d, p * 0.5));
-        o.escuro = 0.1; o.perto = 1; o.s0 = o.s1 = o.s2 = o.s3 = o.s4 = 0; o.sol = 0; o.nuvem = rampa(0.18, 1, p) * 1; o.nfim = rampa(0.8, 1, p);
+      case 'mergulho': case 'ceu': { // a descida só termina quando o céu da pessoa já está chegando
+        const q = id === 'ceu' ? 1 : p * 0.5;
+        this.frontal(o, this.v[1].copy(this.globo.foco).addScaledVector(this.T, 0.02), 1.09 + 2.1 * (1 - rampa(0, 1, q)) ** 2);
+        o.u.copy(this.v[5].set(0, 1, 0).applyAxisAngle(o.d, q * 0.5));
+        o.escuro = 0.1; o.perto = 1; o.s0 = o.s1 = o.s2 = o.s3 = o.s4 = 0; o.sol = 0; o.nuvem = rampa(0.12, 1, q); o.nfim = id === 'ceu' ? 1 : 0;
         break;
       }
-      case 'ceu': this.tomada('mergulho', 1, o); break;
       case 'noites': {
         this.rasante(o, 62, 1.7, 40, -36); o.fov = 42; o.perto = 0.7; o.s0 = o.s1 = o.s2 = o.s3 = o.s4 = 0.5; o.sol = 0.6;
         break;
@@ -259,7 +259,7 @@ export class Palco {
     if (P.sombra > 0.01) { this.m4.makeBasis(g.sol, this.T, this.Q); so.grupo.quaternion.setFromRotationMatrix(this.m4); }
     this.brilhoVisto = so.atualizar(P.sombra, rampa(0.08, 0.92, P.sf), this.t);
     const nu = this.nuvens; nu.malha.visible = P.nuvem > 0.01;
-    nu.uni.uP.value = P.nuvem; nu.uni.uFim.value = P.nfim; nu.uni.uAsp.value = this.asp; nu.uni.uT.value = this.t;
+    nu.uni.uP.value = P.nuvem; nu.uni.uFim.value = rampa(0.62, 0.97, P.nfim); nu.uni.uAsp.value = this.asp; nu.uni.uT.value = this.t;
     this.sol.atualizar(cam, g.sol, this.asp, P.sol, this.t);
     this.render.render(this.cena, cam);
   }

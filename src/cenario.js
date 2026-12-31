@@ -164,12 +164,12 @@ void main(){
     float f=fract(float(i)*.2+uP*1.5); float z=mix(3.2,.12,f);
     vec2 q=p*z*.32+vec2(float(i)*.37+uT*.004,float(i)*.61);
     float r=texture2D(uR,q).r*.68+texture2D(uR,q*2.7+.3).r*.32;
-    float d=smoothstep(.5,.78,r)*smoothstep(0.,.3,f)*smoothstep(1.,.72,f)*smoothstep(0.,.16,uP);
-    vec3 c=mix(vec3(.16,.2,.42),vec3(1.,.74,.6),smoothstep(.45,.85,r+v.y*.12-uP*.08));
+    float d=smoothstep(.41,.62,r)*smoothstep(0.,.3,f)*smoothstep(1.,.72,f)*smoothstep(float(i)*.05,.2+float(i)*.05,uP);
+    vec3 c=mix(vec3(.16,.2,.42),vec3(1.,.74,.6),smoothstep(.38,.72,r+v.y*.1-uP*.06));
     cor=mix(cor,c,d); a=a+d*(1.-a);
   }
   vec3 ceu=mix(vec3(.60,.46,.52),vec3(.13,.2,.42),smoothstep(-1.,1.,v.y));
-  cor=mix(cor/max(a,.001)*1.,ceu,uFim); a=max(a*.96,uFim);
+  cor=mix(mix(ceu,cor/max(a,.001),smoothstep(0.,.08,a)),ceu,uFim); a=max(a*.96,uFim);
   gl_FragColor=vec4(cor,a);
 }` }));
   m.frustumCulled = false; m.renderOrder = 30; m.visible = false;
