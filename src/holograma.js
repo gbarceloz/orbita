@@ -79,7 +79,7 @@ vec3 abrir(vec3 p){ // cada peça sai na sua hora, dando uma volta em torno de s
 #ifndef SOMBRA
   // as peças soltas fogem do cursor: cada bloco se afasta inteiro da linha do olhar
   vec4 mc=modelViewMatrix*vec4(eixo+desl*k,1.); vec2 na=mc.xy/-mc.z-uDedo.xy; float d=length(na), f=exp(-d*d*uDedo.w)*uDedo.z*k;
-  vec3 foge=(vec4(normalize(na+1e-5),.35,0.)*modelViewMatrix).xyz; r+=normalize(foge)*f*15.; vVoo+=f*.7;
+  vec3 foge=(vec4(normalize(na+1e-5),.35,0.)*modelViewMatrix).xyz; r+=normalize(foge)*f*15.; vVoo+=f*.22;
 #endif
   return r; }`;
 
@@ -140,6 +140,7 @@ void main(){ if(vZ>uVar) discard; float onda=pow(.5+.5*sin(vZ*.09+vF-uT*1.7),14.
 
       const mat = m.material = m.material.clone();
       mat.envMap = amb; mat.envMapIntensity = 0.42;
+      if (/radiador/.test(mat.name)) mat.color.multiplyScalar(0.7);
       const celula = /celula/.test(mat.name); if (celula) mat.envMapIntensity = 1.5;
       m.castShadow = m.receiveShadow = !leve; m.customDepthMaterial = sombra;
       mat.onBeforeCompile = (s) => {

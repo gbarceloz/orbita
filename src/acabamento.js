@@ -27,7 +27,7 @@ export function criarAcabamento(render, nevoaTex, nevoaPx) {
 
   const mClaro = mat(/* glsl */`uniform sampler2D t; uniform vec2 px;
 vec3 l(vec2 o){ vec3 c=min(texture2D(t,v+o*px).rgb,vec3(4.)); return c*c/(1.+max(c.r,max(c.g,c.b))*.35); }
-void main(){ vec3 c=(l(vec2(-1.,-1.))+l(vec2(1.,-1.))+l(vec2(-1.,1.))+l(vec2(1.,1.)))*.25; float b=max(c.r,max(c.g,c.b)); gl_FragColor=vec4(c*smoothstep(.22,.95,b),1.); }`, { t: T(), px: P() });
+void main(){ vec3 c=(l(vec2(-1.,-1.))+l(vec2(1.,-1.))+l(vec2(-1.,1.))+l(vec2(1.,1.)))*.25; float b=max(c.r,max(c.g,c.b)); gl_FragColor=vec4(c*smoothstep(.42,1.15,b),1.); }`, { t: T(), px: P() });
   const mDesce = mat(/* glsl */`uniform sampler2D t; uniform vec2 px; vec3 l(float x,float y){ return texture2D(t,v+vec2(x,y)*px).rgb; }
 void main(){ vec3 a=l(-2.,2.)+l(2.,2.)+l(-2.,-2.)+l(2.,-2.), b=l(0.,2.)+l(-2.,0.)+l(2.,0.)+l(0.,-2.), c=l(-1.,1.)+l(1.,1.)+l(-1.,-1.)+l(1.,-1.); gl_FragColor=vec4(l(0.,0.)*.125+a*.03125+b*.0625+c*.125,1.); }`, { t: T(), px: P() });
   const mSobe = mat(/* glsl */`uniform sampler2D t,b; uniform vec2 px; uniform float k; vec3 l(float x,float y){ return texture2D(t,v+vec2(x,y)*px).rgb; }

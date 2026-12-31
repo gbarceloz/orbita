@@ -13,7 +13,7 @@ export function criarLetreiro(leve) {
   const malha = new THREE.Points(geo, new THREE.ShaderMaterial({ uniforms: uni, transparent: true, depthTest: false, depthWrite: false, blending: THREE.AdditiveBlending,
     vertexShader: /* glsl */`attribute vec4 dado; attribute float jeito; uniform float uPx,uAsp,uForca,uE,uT; uniform vec2 uC; varying vec3 c;
 void main(){ float k=1./(1.-dado.z*.42); vec2 p=uC+dado.xy*k*uE; gl_Position=vec4(p.x/uAsp,p.y,0.,1.);
-  gl_PointSize=uPx*(1.05+jeito*jeito*1.5)*clamp(k,.6,1.7);
+  gl_PointSize=uPx*(1.35+jeito*jeito*2.)*clamp(k,.6,1.7);
   float r=clamp(dado.w*.5,0.,1.); vec3 parado=mix(vec3(1.,.47,.28),vec3(1.,.95,.86),smoothstep(-.28,.22,dado.y+jeito*.1-.05));
   c=mix(parado,vec3(.5,.66,1.),r)*(.5+.5*r+.18*sin(uT*2.+jeito*40.))*clamp(.35+k*.65,.2,1.5)*uForca; }`,
     fragmentShader: 'varying vec3 c; void main(){ float d=length(gl_PointCoord-.5); gl_FragColor=vec4(c*smoothstep(.5,.12,d),1.); }' }));
@@ -27,8 +27,9 @@ void main(){ float k=1./(1.-dado.z*.42); vec2 p=uC+dado.xy*k*uE; gl_Position=vec
     x.font = '760 260px "Anybody Variable", sans-serif'; if ('fontStretch' in x) x.fontStretch = 'extra-expanded'; if ('letterSpacing' in x) x.letterSpacing = '-6px';
     const m = x.measureText(palavra), e = Math.min(1, 1340 / m.width); x.setTransform(e, 0, 0, e, 700, 230); x.textAlign = 'center'; x.textBaseline = 'middle'; x.fillText(palavra, 0, 0);
     const d = x.getImageData(0, 0, 1400, 420).data, ok = []; for (let i = 0; i < 1400 * 420; i++) if (d[i * 4 + 3] > 130) ok.push(i);
-    const k = larg / Math.min(1340, m.width * e);
-    for (let i = 0; i < n; i++) { const q = ok[Math.floor(acaso() * ok.length)]; alvos[0][i] = ((q % 1400) + acaso() - 700) * k; alvos[1][i] = (210 - Math.floor(q / 1400) - acaso()) * k; alvos[2][i] = (acaso() - 0.5) * 0.05; }
+    let a = 1400, b = 0; for (const q of ok) { const c = q % 1400; if (c < a) a = c; if (c > b) b = c; } // centro real do desenho, não o da fonte
+    const k = larg / (b - a), meio = (a + b) / 2;
+    for (let i = 0; i < n; i++) { const q = ok[Math.floor(acaso() * ok.length)]; alvos[0][i] = ((q % 1400) + acaso() - meio) * k; alvos[1][i] = (210 - Math.floor(q / 1400) - acaso()) * k; alvos[2][i] = (acaso() - 0.5) * 0.05; }
   }
   function terra(img) {
     const w = 512, h = 256, cv = document.createElement('canvas'); cv.width = w; cv.height = h; const x = cv.getContext('2d', { willReadFrequently: true }); x.drawImage(img, 0, 0, w, h);
@@ -66,7 +67,7 @@ void main(){ float k=1./(1.-dado.z*.42); vec2 p=uC+dado.xy*k*uE; gl_Position=vec
       relogio += dt; junta += (Math.min(1, p * 2.2) - junta) * (1 - Math.exp(-dt * 1.6)); ang += dt * gira;
       const e = forma >= 2 ? (asp < 0.9 ? 0.72 : 1) : 1, g = gira ? ang : Math.sin(t * 0.5) * 0.1 + cursor.x * 0.06;
       motor.c.poe_passo(n, dt, t, junta, g, (cursor.x - caixa.x) / e, (cursor.y - caixa.y) / e, cursor.vx, cursor.vy, leve ? 0.3 : 0.24);
-      at.needsUpdate = true; uni.uC.value.set(caixa.x, caixa.y); uni.uE.value = e; uni.uAsp.value = asp; uni.uPx.value = px * (leve ? 1.25 : 1.15); uni.uForca.value = Math.min(1, relogio * 1.5) * (leve ? 0.95 : 0.7); uni.uT.value = t;
+      at.needsUpdate = true; uni.uC.value.set(caixa.x, caixa.y); uni.uE.value = e; uni.uAsp.value = asp; uni.uPx.value = px * (leve ? 1.25 : 1.15); uni.uForca.value = Math.min(1, relogio * 1.5) * (leve ? 1 : 0.95); uni.uT.value = t;
     },
   };
 }

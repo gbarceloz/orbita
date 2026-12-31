@@ -158,7 +158,7 @@ export class Palco {
         const net = janela(0.2, 0.25, 0.44, 0.49, p), geo = janela(0.48, 0.54, 0.7, 0.75, p), resto = Math.max(net, geo, chega);
         o.s4 = lerp(1, 0.05, Math.max(geo, chega)); o.s3 = lerp(1, 0.06, Math.max(net, chega)); o.s2 = lerp(1, 0.06, resto); o.s1 = lerp(1, 0.06, resto); o.s0 = 1;
         o.tam = 1.35 + geo * 1.6 + net * 0.35; o.marca = chega;
-        o.rastro = 1 - chega * 0.6 + geo * 0.8; o.nev = 0.4; o.rede = rampa(0.12, 0.24, p) * (1 - geo) * (1 - chega * 0.7); o.abert = 0.62;
+        o.rastro = 1 - chega * 0.6 + geo * 0.8 - net * 0.62; o.nev = 0.4; o.rede = rampa(0.12, 0.24, p) * (1 - geo) * (1 - chega * 0.7); o.abert = 0.62;
         o.ox = retrato ? 0 : 0.15 * rampa(0.19, 0.27, p); o.oy = retrato ? 0.16 * rampa(0.19, 0.27, p) : 0;
         break;
       }
@@ -348,7 +348,7 @@ export class Palco {
     this.letreiro.atualizar({ ...this.letra, cursor: { x: this.lx * this.asp, y: this.ly, vx: this.dedo.vx * this.asp * 2, vy: this.dedo.vy * 2 }, asp: this.asp, px: this.niveis[this.nivel], mapa: g.uTerra.rel.value.image, malhas: this.nave?.solidas, dt, t: this.t });
     const w = this.onda; w.r += dt * 1.15; w.f *= Math.exp(-dt * 2.6);
     if (this.acab) {
-      const u = this.acab.u; u.forcaF.value = P.nev; u.aber.value = 0.012 + Math.min(1, Math.abs(this.vel) / 3) * 0.05; u.onda.value.set(w.x, w.y, w.r, w.f > 0.01 ? w.f : 0); u.brilho.value = 0.62;
+      const u = this.acab.u; u.forcaF.value = P.nev; u.aber.value = 0.003 + Math.min(1, Math.abs(this.vel) / 3) * 0.03; u.onda.value.set(w.x, w.y, w.r, w.f > 0.01 ? w.f : 0); u.brilho.value = 0.62 - P.varre * 0.3;
       this.acab.filmar(this.cena, cam, { sol: (this.vRaio ??= V()).set(this.sol.x * 0.5 + 0.5, this.sol.y * 0.5 + 0.5, Math.min(1, visSol) * 0.55), aspecto: this.asp, t: this.t });
     } else this.render.render(this.cena, cam);
   }

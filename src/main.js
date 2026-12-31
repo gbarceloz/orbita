@@ -566,7 +566,7 @@ const contagemTotal = () => Object.values(contagem).reduce((a, b) => a + b, 0);
 
 async function iniciar() {
   await Promise.race([ligarMotor('./motor.wasm'), new Promise((r) => setTimeout(r, 3000))]);
-  try { palco = new Palco($('globo'), { relogio, aoEscolher: (s) => { escolhido = s; tique(); }, aoCarregar: chegou }); globo = palco.globo; if (palco.letreiro.ativo && !parado) document.documentElement.classList.add('graos'); palco.perto.then(() => { palco.nave.campo.aoMarcar = (n) => { $('placar').textContent = n === 1 ? 'Gol!' : `${n} gols!`; $('placar').classList.remove('pula'); $('placar').offsetWidth; $('placar').classList.add('pula'); som.nota(7); }; }); palco.aquecer().catch(console.error).then(() => { palco.aquecendo = false; chegou(); }); } catch (e) {
+  try { palco = new Palco($('globo'), { relogio, aoEscolher: (s) => { escolhido = s; tique(); }, aoCarregar: chegou }); globo = palco.globo; if (palco.letreiro.ativo && !parado) document.documentElement.classList.add('graos'); if (/[?&]teste/.test(location.search)) window.orbita = { palco, globo, roteiro, ceu }; palco.perto.then(() => { palco.nave.campo.aoMarcar = (n) => { $('placar').textContent = n === 1 ? 'Gol!' : `${n} gols!`; $('placar').classList.remove('pula'); $('placar').offsetWidth; $('placar').classList.add('pula'); som.nota(7); }; }); palco.aquecer().catch(console.error).then(() => { palco.aquecendo = false; chegou(); }); } catch (e) {
     console.error(e);
     document.documentElement.classList.add('sem3d');
     roteiro.medir();
