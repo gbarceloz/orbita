@@ -281,7 +281,7 @@ footer h2 { font-size: 20px; color: var(--luz); margin-bottom: 10px; }
 @media (max-width: 1080px) { .topo nav { display: none; } .topo { gap: 20px; } }
 @media (max-width: 900px) {
   .tela { padding-top: 84px; }
-  .inicio .tela { position: relative; display: flex; flex-direction: column; justify-content: flex-end; gap: 26px; height: auto; min-height: 100svh; padding-top: 36svh; padding-bottom: 84px; }
+  .inicio .tela { position: relative; display: flex; align-items: stretch; flex-direction: column; justify-content: flex-end; gap: 26px; height: auto; min-height: 100svh; padding-top: 36svh; padding-bottom: 84px; }
   .inicio .tela::before { inset: 34% 0 0 0; background: linear-gradient(transparent, #03040bd9 30%); }
   .inicio { height: auto; padding-bottom: 60svh; }
   .resposta { min-height: 230px; align-content: start; }
