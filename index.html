@@ -4,59 +4,147 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Órbita: quando a Estação Espacial passa no seu céu</title>
-<meta name="claude:search" content="Página em português com um globo 3D e milhares de satélites reais em movimento. A pessoa informa a cidade e vê dia, hora, direção e brilho das próximas passagens da Estação Espacial Internacional, com o trajeto desenhado sobre um horizonte ao entardecer. Rastreador de satélites, previsão de passagens da ISS.">
+<meta name="claude:search" content="Página em português com uma cena 3D contínua dirigida pelo scroll e milhares de satélites reais em movimento. A pessoa informa a cidade e vê dia, hora, direção e brilho das próximas passagens da Estação Espacial Internacional, com o trajeto desenhado sobre um horizonte ao entardecer. Rastreador de satélites, previsão de passagens da ISS.">
 <meta name="description" content="Informe sua cidade e veja o dia, a hora e a direção em que a Estação Espacial Internacional vai cruzar o seu céu.">
-<meta name="theme-color" content="#070b1f">
+<meta name="theme-color" content="#03040b">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23223266'/%3E%3Cpath d='M3 25C8 8 22 5 29 9' fill='none' stroke='%23ffb98a' stroke-width='2.6' stroke-linecap='round'/%3E%3Ccircle cx='21' cy='8.6' r='3.6' fill='%23fff4df'/%3E%3C/svg%3E">
+<link rel="preload" as="fetch" href="./models/estacao.glb" crossorigin>
 <link rel="stylesheet" href="./src/style.css">
 </head>
 <body>
+<div class="entrada" id="entrada" aria-hidden="true">
+  <div class="limbo"><i></i></div>
+  <svg viewBox="0 0 200 200"><circle class="trilho" cx="100" cy="100" r="92"/><circle class="volta" id="volta" cx="100" cy="100" r="92" pathLength="100"/></svg>
+  <p id="carga">0</p>
+</div>
 <a class="pular" href="#passagens">Pular para as passagens</a>
 
-<header class="topo">
+<div class="globo" id="globo" role="img" aria-label="Terra em 3D com satélites reais em movimento, vista de vários ângulos conforme a página rola"></div>
+
+<header class="topo" id="topo">
   <a class="marca" href="#inicio">Órbita</a>
+  <nav aria-label="Capítulos">
+    <a href="#estacao">A Estação</a>
+    <a href="#porque">Por que dá para ver</a>
+    <a href="#dez-dias">Próximos 10 dias</a>
+    <a href="#aovivo">Ao vivo</a>
+  </nav>
+  <a class="botao" href="#passagens"><span>Ver no meu céu</span></a>
 </header>
 
 <main>
-<section class="orbita" id="inicio">
-  <div class="globo" id="globo" role="img" aria-label="Globo terrestre em 3D com satélites reais em movimento e a posição atual da Estação Espacial"></div>
-
-  <div class="chamada">
-    <h1>Quando a Estação Espacial passa no seu céu</h1>
-    <form id="busca" autocomplete="off" role="search">
-      <label for="cidade">Sua cidade</label>
-      <div class="campo">
-        <input id="cidade" type="text" role="combobox" aria-expanded="false" aria-controls="sugestoes" aria-autocomplete="list" placeholder="Ex.: Recife, Ouro Preto, Lisboa" enterkeyhint="search" spellcheck="false">
-        <button type="submit">Ver passagens</button>
-        <ul id="sugestoes" role="listbox" aria-label="Cidades encontradas" hidden></ul>
-      </div>
-      <p class="nota"><span id="aviso" role="status"></span> <button type="button" class="link" id="local">Usar minha localização</button></p>
-    </form>
-    <div class="resposta" id="resposta" aria-live="polite"><p class="espera">Calculando a órbita…</p></div>
-  </div>
-
-  <div class="painel">
-    <p id="agora"></p>
-    <div class="tempo">
-      <p id="relogio"></p>
-      <div class="grupo" role="group" aria-label="Velocidade do tempo" id="velocidades">
-        <button type="button" data-vel="1">Ao vivo</button><button type="button" data-vel="60">60× mais rápido</button><button type="button" data-vel="600">600×</button>
-      </div>
-      <p id="origem"></p>
+<section class="cena inicio" data-cena="inicio" id="inicio">
+  <div class="tela">
+    <div class="chamada">
+      <h1 data-letras>Quando a Estação Espacial passa no seu céu</h1>
+      <form id="busca" autocomplete="off" role="search">
+        <label for="cidade">Sua cidade</label>
+        <div class="campo">
+          <input id="cidade" type="text" role="combobox" aria-expanded="false" aria-controls="sugestoes" aria-autocomplete="list" placeholder="Ex.: Recife, Ouro Preto, Lisboa" enterkeyhint="search" spellcheck="false">
+          <button type="submit">Ver passagens</button>
+          <ul id="sugestoes" role="listbox" aria-label="Cidades encontradas" hidden></ul>
+        </div>
+        <p class="nota"><span id="aviso" role="status"></span> <button type="button" class="link" id="local">Usar minha localização</button></p>
+      </form>
     </div>
-    <div class="camadas" role="group" aria-label="Satélites mostrados" id="camadas"></div>
-  </div>
-  <div class="zoom" role="group" aria-label="Controles do globo">
-    <button type="button" id="ir">Ir até a Estação</button>
-    <button type="button" id="mais" aria-label="Aproximar">+</button>
-    <button type="button" id="menos" aria-label="Afastar">−</button>
+    <div class="resposta" id="resposta" aria-live="polite"><p class="espera">Calculando a órbita…</p></div>
   </div>
 </section>
 
-<section class="ceu" id="passagens" aria-labelledby="t-ceu">
-  <div class="legenda">
-    <h2 id="t-ceu">O caminho dela no seu céu</h2>
-    <div>
+<section class="cena enxame" data-cena="enxame" id="satelites" aria-label="Quantos satélites existem">
+  <div class="tela">
+    <div class="passo meio" data-de="0" data-ate=".2">
+      <p class="numerao" id="total">0</p>
+      <h2 data-palavras>satélites dando voltas na Terra agora&nbsp;mesmo</h2>
+    </div>
+    <div class="passo esq" data-de=".22" data-ate=".46">
+      <p class="numero" id="q-internet">0</p>
+      <h2 data-palavras>levam internet</h2>
+      <p>É a maioria. Voam baixo, em fila, e por isso são tantos: cada um cobre um pedaço pequeno do chão.</p>
+    </div>
+    <div class="passo esq" data-de=".5" data-ate=".73">
+      <p class="numero" id="q-geo">0</p>
+      <h2 data-palavras>parecem parados no céu</h2>
+      <p>A 35.786 km de altura, dão uma volta por dia, no mesmo ritmo da Terra. É para esse anel que as antenas de TV apontam.</p>
+    </div>
+    <div class="passo esq" data-de=".78" data-ate="1.2">
+      <h2 class="grande" data-palavras>Só dois têm gente dentro. Este é o maior.</h2>
+      <p id="onde-iss">A Estação Espacial está passando neste ponto agora.</p>
+    </div>
+  </div>
+</section>
+
+<section class="cena bordo" data-cena="janela" id="abordo" aria-label="A vista de dentro da Estação">
+  <div class="tela">
+    <div class="passo baixo" data-de=".06" data-ate=".34">
+      <h2 data-palavras>Gente mora ali desde 2 de novembro de 2000</h2>
+      <p>Sem um único dia vazia.</p>
+    </div>
+    <div class="passo baixo" data-de=".38" data-ate=".6">
+      <h2 data-palavras>O Sol nasce 16 vezes por dia</h2>
+      <p>Uma volta na Terra leva 93 minutos. Continue rolando para amanhecer.</p>
+    </div>
+    <div class="passo baixo" data-de=".64" data-ate=".84">
+      <h2 data-palavras>Do Oiapoque ao Chuí em menos de 10 minutos</h2>
+      <p>É o que dá para fazer a <span id="vel-bordo">27.600 km/h</span>.</p>
+    </div>
+  </div>
+</section>
+
+<section class="cena raiox" data-cena="raiox" id="estacao" aria-labelledby="t-estacao">
+  <div class="tela">
+    <div class="passo esq" data-de=".02" data-ate=".32">
+      <h2 id="t-estacao" class="grande" data-palavras>Maior que um campo de futebol</h2>
+      <p>São 109 m por 73 m. O gramado oficial tem 105 m por 68 m.</p>
+      <p class="dica">Arraste para girar.</p>
+    </div>
+    <div class="passo esq" data-de=".38" data-ate=".86">
+      <h2 class="grande" data-palavras>Montada peça por peça, no espaço</h2>
+      <p>Nenhum foguete levaria tudo de uma vez. Cada parte subiu separada e foi encaixada lá em cima.</p>
+    </div>
+    <div class="etiquetas" id="etiquetas">
+      <div data-p="16,15,66"><b>Asas solares</b> oito, viram sozinhas para o Sol</div>
+      <div data-p="0,6,-38"><b>Viga</b> 94 m, segura tudo</div>
+      <div data-p="-30,18,30"><b>Radiadores</b> jogam o calor para fora</div>
+      <div data-p="20,-19,0"><b>Módulos</b> 388 m³ para viver e trabalhar</div>
+    </div>
+    <div class="passo esq" data-de=".9" data-ate="1.2">
+      <h2 class="grande" data-palavras>E dá para ver a olho nu</h2>
+      <p>Mesmo a mais de 400 km de altura.</p>
+    </div>
+  </div>
+</section>
+
+<section class="cena sombra" data-cena="sombra" id="porque" aria-labelledby="t-porque">
+  <div class="tela">
+    <div class="passo esq" data-de=".02" data-ate=".3">
+      <h2 id="t-porque" class="grande" data-palavras>Ela não tem luz própria. É&nbsp;um&nbsp;espelho.</h2>
+      <p>O ponto que você vê é o Sol refletido nos painéis. Para funcionar, duas coisas precisam acontecer juntas.</p>
+    </div>
+    <div class="passo esq" data-de=".34" data-ate=".68">
+      <h2 class="grande" data-palavras>Embaixo já é noite. Lá em cima ainda é dia.</h2>
+      <p>Por isso ela só aparece logo depois do anoitecer ou pouco antes do amanhecer.</p>
+    </div>
+    <div class="passo esq" data-de=".72" data-ate="1.2">
+      <h2 class="grande" data-palavras>Quando entra na sombra da Terra, apaga.</h2>
+      <p>Some no meio do céu, em poucos segundos. Se pisca ou tem luz colorida, é avião.</p>
+    </div>
+    <div class="visto" id="visto" aria-hidden="true"><i></i><span>O que você vê do chão</span></div>
+  </div>
+</section>
+
+<section class="cena mergulho" data-cena="mergulho" aria-label="Descida até a sua cidade">
+  <div class="tela"><div class="passo meio" data-de="-.6" data-ate=".9"><h2 class="grande" data-palavras id="t-desce">Agora, do seu quintal</h2></div></div>
+</section>
+
+<section class="cena ceu" data-cena="ceu" id="passagens" aria-labelledby="t-ceu">
+  <div class="tela" id="quintal">
+    <div class="fundo"></div>
+    <canvas id="astros" aria-hidden="true"></canvas>
+    <img class="casas" src="./textures/chao.webp" alt="" width="2528" height="1060">
+    <svg id="trajeto" role="img" aria-labelledby="descricao"></svg>
+    <div class="passo topo-esq" data-de="0" data-ate=".25">
+      <h2 id="t-ceu">O caminho dela no seu céu</h2>
       <p id="descricao"></p>
       <p class="acoes" id="acoes" hidden>
         <button type="button" id="repetir">Repetir o trajeto</button>
@@ -64,32 +152,56 @@
         <button type="button" id="calendario">Salvar no calendário</button>
       </p>
     </div>
+    <div class="passo topo-esq so-visivel" data-de=".28" data-ate=".42"><h2 id="p1-t"></h2><p>Apague as luzes de fora e dê uns minutos para os olhos se acostumarem ao escuro.</p></div>
+    <div class="passo topo-esq so-visivel" data-de=".45" data-ate=".57"><h2 id="p2-t"></h2><p id="p2-d"></p></div>
+    <div class="passo topo-esq so-visivel" data-de=".6" data-ate="1.2"><h2 id="p3-t"></h2>
+      <dl class="leitura"><div><dt>Hora</dt><dd id="l-hora"></dd></div><div><dt>Altura no céu</dt><dd id="l-alt"></dd></div><div><dt>Distância de você</dt><dd id="l-dist"></dd></div></dl></div>
   </div>
-  <figure>
-    <img src="./textures/ceu.jpg" alt="" width="2528" height="1060">
-    <svg id="trajeto" role="img" aria-labelledby="descricao"></svg>
-  </figure>
 </section>
 
-<section class="lista" aria-labelledby="t-lista">
-  <div class="cabeca">
-    <h2 id="t-lista">Próximos 10 dias</h2>
-    <label class="caixa"><input type="checkbox" id="todas"> Mostrar também as que não dá para ver</label>
+<section class="cena noites" data-cena="noites" id="dez-dias" aria-labelledby="t-lista">
+  <div class="mesa" id="mesa">
+    <div class="cabeca">
+      <h2 id="t-lista">Próximos 10 dias</h2>
+      <label class="caixa"><input type="checkbox" id="todas"> Mostrar também as que não dá para ver</label>
+    </div>
+    <div id="tabela"></div>
   </div>
-  <div id="tabela"></div>
 </section>
 
-<section class="estacao" aria-labelledby="t-estacao">
-  <div class="modelo" id="modelo" role="img" aria-label="Modelo 3D da Estação Espacial Internacional, com oito asas solares presas a uma viga central"></div>
-  <div class="texto">
-    <h2 id="t-estacao">Ela parece uma estrela que anda e não pisca</h2>
-    <p>O que você enxerga é a luz do Sol refletida nos painéis solares. Por isso ela só aparece logo depois do anoitecer ou pouco antes do amanhecer: para você já é noite, mas lá em cima ainda bate Sol. Se o ponto pisca ou tem luz colorida, é avião. Não precisa de telescópio.</p>
-    <dl>
-      <div><dt>De ponta a ponta</dt><dd>109 m</dd></div>
-      <div><dt>Altura agora</dt><dd id="f-altura">…</dd></div>
-      <div><dt>Velocidade</dt><dd id="f-vel">…</dd></div>
-      <div><dt>Voltas na Terra por dia</dt><dd id="f-voltas">…</dd></div>
-    </dl>
+<section class="cena vivo" data-cena="aovivo" id="aovivo" aria-labelledby="t-vivo">
+  <div class="tela">
+    <div class="vivo-texto">
+      <h2 id="t-vivo" class="grande" data-palavras>Todos, ao vivo</h2>
+      <p id="agora"></p>
+      <p class="dica">Arraste para girar. Toque num ponto para saber o que é.</p>
+    </div>
+    <div class="zoom" role="group" aria-label="Controles do globo">
+      <button type="button" id="ir">Ir até a Estação</button>
+      <button type="button" id="mais" aria-label="Aproximar">+</button>
+      <button type="button" id="menos" aria-label="Afastar">−</button>
+    </div>
+    <div class="painel">
+      <div class="camadas" role="group" aria-label="Satélites mostrados" id="camadas"></div>
+      <div class="tempo">
+        <p id="relogio"></p>
+        <div class="grupo" role="group" aria-label="Velocidade do tempo" id="velocidades">
+          <button type="button" data-vel="1">Ao vivo</button><button type="button" data-vel="60">60× mais rápido</button><button type="button" data-vel="600">600×</button>
+        </div>
+        <p id="origem"></p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="cena fim" data-cena="fim" id="fim" aria-label="Próxima passagem">
+  <div class="tela">
+    <p class="letreiro" id="letreiro" aria-hidden="true">Órbita</p>
+    <div class="despedida">
+      <p id="fim-texto"></p>
+      <p class="numero" id="fim-conta" aria-hidden="true"></p>
+      <button type="button" class="botao" id="calendario2" hidden><span>Salvar no calendário</span></button>
+    </div>
   </div>
 </section>
 </main>
@@ -101,13 +213,16 @@
   </div>
   <div>
     <h2>Até onde confiar</h2>
-    <p>Os horários de hoje e amanhã costumam acertar em segundos. Uma semana à frente, manobras da Estação podem mudar alguns minutos: confira de novo no dia. No globo, a Estação e os satélites aparecem muito maiores do que são.</p>
+    <p>Os horários de hoje e amanhã costumam acertar em segundos. Uma semana à frente, manobras da Estação podem mudar alguns minutos: confira de novo no dia. A Estação e os satélites aparecem muito maiores do que são, e o desenho da sombra não está em escala.</p>
   </div>
   <div>
     <h2>Créditos</h2>
-    <p>Mapas da Terra: <a href="https://www.solarsystemscope.com/textures/">Solar System Scope</a> (CC BY 4.0). Cidades: IBGE e <a href="https://www.geonames.org">GeoNames</a> (CC BY 4.0). A Estação foi modelada no Blender. A foto do entardecer é uma ilustração gerada no Higgsfield, não a vista da sua cidade.</p>
+    <p>Mapas da Terra: <a href="https://www.solarsystemscope.com/textures/">Solar System Scope</a> (CC BY 4.0). Cidades: IBGE e <a href="https://www.geonames.org">GeoNames</a> (CC BY 4.0). A Estação foi modelada no Blender. O entardecer é uma ilustração gerada no Higgsfield, não a vista da sua cidade. Medidas da Estação: <a href="https://www.nasa.gov/international-space-station/space-station-facts-and-figures/">NASA</a>.</p>
   </div>
 </footer>
+
+<div class="regua" id="regua"></div>
+<button type="button" class="som" id="som" aria-pressed="false"><i aria-hidden="true"><b></b><b></b><b></b><b></b></i><span>Som desligado</span></button>
 <script type="module" src="./src/main.js"></script>
 </body>
 </html>

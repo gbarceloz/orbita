@@ -32,42 +32,63 @@ const terraVert = /* glsl */`
 varying vec2 vUv; varying vec3 vN; varying vec3 vP;
 void main(){ vUv=uv; vN=normalize(mat3(modelMatrix)*normal); vec4 w=modelMatrix*vec4(position,1.); vP=w.xyz; gl_Position=projectionMatrix*viewMatrix*w; }`;
 const terraFrag = /* glsl */`
-uniform sampler2D dia, noite, rel; uniform vec3 sol; varying vec2 vUv; varying vec3 vN; varying vec3 vP;
+uniform sampler2D dia, noite, rel; uniform vec3 sol; uniform float uEscuro, uGiro, uPerto; varying vec2 vUv; varying vec3 vN; varying vec3 vP;
 void main(){
   vec3 N=normalize(vN), V=normalize(cameraPosition-vP);
   float s=dot(N,sol);
+  vec3 leste=normalize(vec3(N.z,0.,-N.x)+1e-5), norte=cross(N,leste);
   vec3 r=texture2D(rel,vUv).rgb;
-  float nuvem=smoothstep(.22,1.,r.b);
+  vec2 uvN=vUv+vec2(uGiro,0.);
+  float nuvem=smoothstep(.22,1.,texture2D(rel,uvN).b);
+  vec2 ds=vec2(dot(sol,leste),dot(sol,norte))*vec2(.0011,.0022);
+  float sombra=smoothstep(.22,1.,texture2D(rel,uvN+ds).b);                                  // sombra das nuvens no chão
   float mar=(1.-smoothstep(.0,.35,r.g))*(1.-nuvem);
   vec3 chao=texture2D(dia,vUv).rgb;
+  chao*=1.-sombra*.45*(1.-nuvem);
+  float relevo=(texture2D(rel,vUv+ds*.35).r-r.r)*r.g;
+  chao*=clamp(1.-relevo*7.,.35,1.7);
   chao=mix(chao,vec3(1.),nuvem*.92);
   float luz=smoothstep(-.08,.9,s);
-  vec3 cor=chao*(luz*1.75)*mix(vec3(1.,.72,.5),vec3(1.),smoothstep(.0,.35,s));
+  vec3 cor=chao*(luz*1.75)*mix(vec3(1.,.6,.36),vec3(1.),smoothstep(.0,.35,s));
   vec3 H=normalize(sol+V);
-  cor+=vec3(1.,.86,.7)*mar*pow(max(dot(N,H),0.),70.)*.55*step(0.,s);
+  cor+=vec3(1.,.82,.62)*mar*(pow(max(dot(N,H),0.),60.)*.26+pow(max(dot(N,H),0.),500.)*.7)*smoothstep(-.02,.1,s);
   float n=1.-smoothstep(-.16,.06,s);
   cor+=(chao*vec3(.055,.075,.17)+vec3(.004,.007,.024))*n;                                   // luar fraco para ler os continentes
-  cor+=pow(texture2D(noite,vUv).rgb,vec3(1.25))*vec3(1.5,1.12,.78)*n*(1.-nuvem*.65)*1.5;
+  vec3 cid=texture2D(noite,vUv).rgb;
+  cor+=pow(cid,vec3(1.3))*vec3(1.6,1.12,.7)*n*(1.-nuvem*.65)*(1.7+uPerto*1.6);
+  cor+=pow(texture2D(noite,vUv,3.5).rgb,vec3(1.4))*vec3(1.,.55,.25)*n*(.5+uPerto*.6);        // brilho difuso das cidades
   float borda=pow(1.-max(dot(N,V),0.),3.2);
-  vec3 ar=mix(vec3(.16,.2,.52),mix(vec3(1.,.58,.36),vec3(.42,.62,1.),smoothstep(-.05,.35,s)),smoothstep(-.3,.05,s));
-  cor=mix(cor,ar,borda*mix(.35,.8,smoothstep(-.25,.2,s)));
+  vec3 ar=mix(vec3(.1,.14,.4),mix(vec3(1.,.5,.26),vec3(.42,.62,1.),smoothstep(-.02,.35,s)),smoothstep(-.3,.05,s));
+  cor=mix(cor,ar,borda*mix(.28,.8,smoothstep(-.25,.2,s)));
+  cor*=1.-uEscuro;
   gl_FragColor=vec4(cor,1.);
   #include <colorspace_fragment>
 }`;
+// A atmosfera é calculada pelo ponto em que o olhar passa mais perto da Terra: fica fina e certa em qualquer distância.
 const arFrag = /* glsl */`
-uniform vec3 sol; varying vec3 vN; varying vec3 vP;
+uniform vec3 sol; uniform float uAzul; varying vec3 vN; varying vec3 vP;
 void main(){
-  vec3 V=normalize(cameraPosition-vP); vec3 N=normalize(vN);
-  float f=max(dot(-N,V),0.);
-  float a=pow(smoothstep(0.,.62,f),2.6);
-  float s=dot(normalize(vP),sol);
-  vec3 c=mix(vec3(.18,.22,.6),mix(vec3(1.,.55,.36),vec3(.4,.6,1.),smoothstep(.0,.45,s)),smoothstep(-.35,.1,s));
-  gl_FragColor=vec4(c,a*mix(.22,.85,smoothstep(-.35,.35,s)));
+  vec3 d=normalize(vP-cameraPosition);
+  float t=max(-dot(cameraPosition,d),0.); vec3 p=cameraPosition+d*t; float b=length(p);
+  float h=max(b-1.,0.);
+  float s=dot(p/b,sol), mira=max(dot(d,sol),0.);
+  float dia=smoothstep(-.34,.12,s);
+  float dens=exp(-h/.0085)*.95+exp(-h/.028)*.34;
+  dens*=smoothstep(.135,.05,h);
+  vec3 alto=mix(vec3(.16,.26,.85),vec3(.36,.62,1.),smoothstep(-.1,.4,s));
+  vec3 baixo=mix(vec3(1.,.34,.12),vec3(.72,.86,1.),smoothstep(-.02,.4,s));
+  vec3 meio=mix(vec3(1.,.66,.36),alto,smoothstep(.004,.022,h));
+  vec3 c=mix(mix(baixo,meio,smoothstep(.0,.009,h)),alto,smoothstep(.012,.036,h));
+  float perto=pow(mira,60.)*1.6+pow(mira,9.)*.5;
+  float a=dens*(dia*(.75+perto*1.5)*(1.-uAzul*.75)+.10+uAzul*.75);
+  c=mix(c,vec3(.25,.42,1.),uAzul*(1.-dia*.6));
+  c+=vec3(1.,.8,.55)*pow(mira,420.)*dia*1.2;
+  gl_FragColor=vec4(c*min(a,1.6),1.);
   #include <colorspace_fragment>
 }`;
 const satVert = /* glsl */`
 attribute vec3 vel; attribute float t0; attribute float tipo;
-uniform float uT, uPx; uniform vec3 uSol; uniform float uLiga[5]; uniform vec3 uCor[5];
+uniform float uT, uPx, uOnda, uTam; uniform vec3 uSol, uFoco; uniform float uLiga[5]; uniform vec3 uCor[5];
 varying vec4 vC;
 void main(){
   float dt=uT-t0; vec3 p=position; float r=length(p);
@@ -76,38 +97,75 @@ void main(){
   int k=int(tipo+.5); float on=0.; vec3 c=vec3(1.);
   for(int i=0;i<5;i++) if(i==k){ on=uLiga[i]; c=uCor[i]; }
   float d=dot(p,uSol); float lado=length(p-d*uSol);
-  float luz=(d<0.&&lado<1.)?.3:1.;
+  float luz=(d<0.&&lado<1.)?.42:1.;
+  // onda: os satélites acendem a partir da cidade da pessoa
+  float ang=acos(clamp(dot(p/r,uFoco),-1.,1.))/3.14159;
+  float frente=uOnda*1.25-ang; float acende=smoothstep(0.,.05,frente); float crista=exp(-frente*frente*260.)*step(.001,uOnda)*step(uOnda,.999);
   vec4 mv=modelViewMatrix*vec4(p,1.);
   gl_Position=projectionMatrix*mv;
-  float base=k==4?1.35:2.9;
-  gl_PointSize=clamp(base*uPx*3.4/-mv.z,1.*uPx,base*1.7*uPx);
-  vC=vec4(c,luz*(k==4?.62:.95));
-  if(on<.5||r<.5) gl_Position=vec4(2.,2.,2.,1.);
+  float base=(k==4?1.45:2.9)*uTam*(1.+crista*1.8);
+  gl_PointSize=clamp(base*uPx*3.4/-mv.z,1.15*uPx,base*1.7*uPx);
+  vC=vec4(mix(c,vec3(1.,.93,.82),crista),min(1.,luz*(k==4?.66:.95)*on*acende+crista*on));
+  if(on<.01||r<.5||acende<.01) gl_Position=vec4(2.,2.,2.,1.);
 }`;
 const satFrag = /* glsl */`
 varying vec4 vC;
-void main(){ float d=length(gl_PointCoord-.5); if(d>.5) discard; gl_FragColor=vec4(vC.rgb,vC.a*smoothstep(.5,.3,d));
+void main(){ float d=length(gl_PointCoord-.5); if(d>.5) discard; gl_FragColor=vec4(vC.rgb,vC.a*smoothstep(.5,.25,d));
+#include <colorspace_fragment>
+}`;
+// Os continentes desenhados em pontos de luz.
+const ptVert = /* glsl */`
+uniform sampler2D rel; uniform float uPontos, uPx, uRelogio, uAlt; uniform vec3 uFoco, sol; attribute vec2 onde; varying float vA; varying vec3 vCor;
+void main(){
+  vec3 r=textureLod(rel,onde,1.).rgb; float terra=step(.5,r.g);
+  float ang=acos(clamp(dot(position,uFoco),-1.,1.));
+  float pulso=exp(-pow(fract(ang*.55-uRelogio*.16)-.5,2.)*90.)*exp(-ang*1.1);
+  vec4 w=modelMatrix*vec4(position*(1.002+r.r*.02+pulso*.012),1.); vec4 mv=viewMatrix*w;
+  gl_Position=projectionMatrix*mv;
+  vec3 V=normalize(cameraPosition-w.xyz); float f=dot(normalize(position),V);
+  float s=dot(normalize(position),sol);
+  gl_PointSize=clamp(uAlt*.0118*uPx/-mv.z*(1.+pulso*1.4),1.,7.*uPx);
+  vCor=mix(vec3(.42,.52,1.),vec3(1.,.86,.7),max(smoothstep(-.1,.5,s)*.8,pulso));
+  vA=terra*uPontos*smoothstep(.0,.35,f)*(.5+smoothstep(-.2,.5,s)*.4+pulso*1.6);
+  if(vA<.01) gl_Position=vec4(2.,2.,2.,1.);
+}`;
+const ptFrag = /* glsl */`
+varying float vA; varying vec3 vCor;
+void main(){ float d=length(gl_PointCoord-.5); gl_FragColor=vec4(vCor,vA*smoothstep(.5,.32,d));
+#include <colorspace_fragment>
+}`;
+const estVert = /* glsl */`
+attribute vec2 brilho; uniform float uRelogio, uPx; varying float vB; varying float vT;
+void main(){ gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); vB=brilho.x*(.75+.25*sin(uRelogio*(1.+brilho.y*2.)+brilho.y*40.)); vT=brilho.y; gl_PointSize=(1.+brilho.x*brilho.x*2.2)*uPx; }`;
+const estFrag = /* glsl */`
+varying float vB; varying float vT;
+void main(){ float d=length(gl_PointCoord-.5); gl_FragColor=vec4(mix(vec3(.72,.8,1.),vec3(1.,.9,.78),vT),vB*smoothstep(.5,.1,d));
 #include <colorspace_fragment>
 }`;
 
 export class Globo {
-  constructor(caixa, { relogio, aoEscolher }) {
-    Object.assign(this, { caixa, relogio, aoEscolher });
+  constructor(caixa, { relogio, aoEscolher, aoCarregar, leve }) {
+    Object.assign(this, { caixa, relogio, aoEscolher, aoCarregar, leve });
     this.sats = [];
     this.fila = [];
     this.ligados = { estacao: 1, ciencia: 1, terra: 1, geo: 1, internet: 1 };
+    this.vivo = false; // só no capítulo "ao vivo" a pessoa controla a câmera
     this.seguir = false;
     this.cursor = 0;
     this.base = Date.now();
 
-    const r = this.render = new THREE.WebGLRenderer({ antialias: true, alpha: true, powerPreference: 'high-performance' });
-    r.setPixelRatio(Math.min(devicePixelRatio, 2));
+    const r = this.render = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' });
+    r.setClearColor('#03040b', 1);
+    r.toneMapping = THREE.ACESFilmicToneMapping; // só vale para a Estação; os outros materiais são próprios
+    r.toneMappingExposure = 1.05;
     caixa.prepend(r.domElement);
     this.cena = new THREE.Scene();
-    this.cam = new THREE.PerspectiveCamera(38, 1, 0.05, 60);
-    this.cam.position.copy(deLatLon(-10, -45, 3.6));
-    const c = this.ctrl = new OrbitControls(this.cam, r.domElement);
-    Object.assign(c, { enablePan: false, enableZoom: true, enableDamping: true, dampingFactor: 0.07, rotateSpeed: 0.45, minDistance: 1.5, maxDistance: 14 });
+    this.cam = new THREE.PerspectiveCamera(38, 1, 0.004, 140);   // a que filma: quem manda é o palco
+    this.livre = new THREE.PerspectiveCamera(38, 1, 0.05, 60);   // a que a pessoa gira no capítulo ao vivo
+    this.livre.position.copy(deLatLon(-10, -45, 3.6));
+    this.cena.add(this.cam);
+    const c = this.ctrl = new OrbitControls(this.livre, r.domElement);
+    Object.assign(c, { enablePan: false, enableZoom: true, enableDamping: true, dampingFactor: 0.07, rotateSpeed: 0.45, minDistance: 1.5, maxDistance: 14, enabled: false });
     // a roda do mouse rola a página; o zoom fica nos botões e na pinça
     r.domElement.addEventListener('wheel', (e) => e.stopImmediatePropagation(), { capture: true });
     r.domElement.style.touchAction = 'pan-y';
@@ -115,53 +173,72 @@ export class Globo {
 
     this.sol = new THREE.Vector3(1, 0, 0);
     this.luz = new THREE.DirectionalLight('#fff0dc', 3.4);
-    this.cena.add(this.luz, new THREE.HemisphereLight('#8fa2ff', '#3a2a40', 1.1));
+    this.cena.add(this.luz, this.ceuLuz = new THREE.HemisphereLight('#8fa2ff', '#3a2a40', 0.55));
     this.eci = new THREE.Group();
     this.cena.add(this.eci);
     this.montarTerra();
     this.montarSatelites();
     this.montarMarcas();
 
-    this.obsTam = new ResizeObserver(() => this.medir());
-    this.obsTam.observe(caixa);
-    this.medir();
-    new IntersectionObserver(([e]) => { this.naTela = e.isIntersecting; if (e.isIntersecting) this.pedir(); }).observe(caixa);
     this.ouvirPonteiro();
   }
 
   montarTerra() {
-    const man = new THREE.LoadingManager(() => this.caixa.classList.add('pronto'));
+    const max = Math.min(this.leve ? 2048 : 4096, this.render.capabilities.maxTextureSize);
+    this.texturas = [];
     const ler = (f, srgb) => {
-      const t = new THREE.TextureLoader(man).load(`./textures/${f}`);
+      const t = new THREE.Texture();
       t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
-      t.anisotropy = 8;
+      t.anisotropy = this.leve ? 4 : 12;
+      t.wrapS = THREE.RepeatWrapping;
+      // decodificar fora da linha principal evita travar a abertura
+      this.texturas.push(fetch(`./textures/${f}`).then((r) => r.blob())
+        .then((b) => createImageBitmap(b, { imageOrientation: 'flipY', premultiplyAlpha: 'none', colorSpaceConversion: 'none', ...(max < 4096 && { resizeWidth: max, resizeHeight: max / 2, resizeQuality: 'high' }) }))
+        .then((img) => { t.image = img; t.flipY = false; t.needsUpdate = true; this.render.initTexture(t); this.aoCarregar?.(); }));
       return t;
     };
+    const rel = { value: ler('relevo-oceano-nuvens.jpg') };
     const sol = { value: this.sol };
-    const geo = new THREE.SphereGeometry(1, 128, 64);
-    this.cena.add(new THREE.Mesh(geo, new THREE.ShaderMaterial({
-      vertexShader: terraVert, fragmentShader: terraFrag,
-      uniforms: { dia: { value: ler('dia.jpg', true) }, noite: { value: ler('noite.jpg', true) }, rel: { value: ler('relevo-oceano-nuvens.jpg') }, sol },
-    })));
-    const ar = new THREE.Mesh(geo, new THREE.ShaderMaterial({
-      vertexShader: terraVert, fragmentShader: arFrag, uniforms: { sol },
-      side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
+    this.uTerra = { dia: { value: ler('dia.jpg', true) }, noite: { value: ler('noite.jpg', true) }, rel, sol, uEscuro: { value: 0 }, uGiro: { value: 0 }, uPerto: { value: 0 } };
+    this.uAr = { sol, uAzul: { value: 0 } };
+    const geo = new THREE.SphereGeometry(1, this.leve ? 160 : 288, this.leve ? 80 : 144);
+    this.terra = new THREE.Mesh(geo, new THREE.ShaderMaterial({ vertexShader: terraVert, fragmentShader: terraFrag, uniforms: this.uTerra }));
+    const ar = new THREE.Mesh(new THREE.SphereGeometry(1.15, 96, 48), new THREE.ShaderMaterial({
+      vertexShader: terraVert, fragmentShader: arFrag, uniforms: this.uAr,
+      side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcColorFactor,
     }));
-    ar.scale.setScalar(1.14);
-    this.cena.add(ar);
+    this.cena.add(this.terra, ar);
 
-    const n = 1400, p = new Float32Array(n * 3), k = new Float32Array(n * 3);
+    // continentes em pontos (espiral de Fibonacci)
+    const np = this.leve ? 26000 : 52000, pp = new Float32Array(np * 3), on = new Float32Array(np * 2), aureo = Math.PI * (3 - Math.sqrt(5));
+    for (let i = 0; i < np; i++) {
+      const y = 1 - (2 * (i + 0.5)) / np, q = Math.sqrt(1 - y * y), a = i * aureo, x = Math.cos(a) * q, z = Math.sin(a) * q;
+      pp.set([x, y, z], i * 3);
+      on.set([0.5 + Math.atan2(-z, x) / (2 * Math.PI), 0.5 + Math.asin(y) / Math.PI], i * 2);
+    }
+    const gp = new THREE.BufferGeometry();
+    gp.setAttribute('position', new THREE.BufferAttribute(pp, 3));
+    gp.setAttribute('onde', new THREE.BufferAttribute(on, 2));
+    this.foco = new THREE.Vector3(0, 1, 0);       // a cidade, no referencial da Terra
+    this.focoEci = new THREE.Vector3(0, 1, 0);    // a mesma, no referencial das estrelas
+    this.uPt = { rel, sol, uPontos: { value: 0 }, uPx: { value: 1 }, uAlt: { value: 900 }, uRelogio: { value: 0 }, uFoco: { value: this.foco } };
+    this.pontos = new THREE.Points(gp, new THREE.ShaderMaterial({ vertexShader: ptVert, fragmentShader: ptFrag, uniforms: this.uPt, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }));
+    this.pontos.frustumCulled = false;
+    this.cena.add(this.pontos);
+
+    const n = 3200, p = new Float32Array(n * 3), k = new Float32Array(n * 2);
     let semente = 7;
     const acaso = () => (semente = (semente * 16807) % 2147483647) / 2147483647;
     for (let i = 0; i < n; i++) {
-      const z = acaso() * 2 - 1, a = acaso() * 6.2832, q = Math.sqrt(1 - z * z), b = 0.25 + acaso() ** 4 * 0.75;
-      p.set([30 * q * Math.cos(a), 30 * z, 30 * q * Math.sin(a)], i * 3);
-      k.set([b, b * 0.95, b], i * 3);
+      const z = acaso() * 2 - 1, a = acaso() * 6.2832, q = Math.sqrt(1 - z * z);
+      p.set([70 * q * Math.cos(a), 70 * z, 70 * q * Math.sin(a)], i * 3);
+      k.set([0.14 + acaso() ** 6 * 0.86, acaso()], i * 2);
     }
     const g = new THREE.BufferGeometry();
     g.setAttribute('position', new THREE.BufferAttribute(p, 3));
-    g.setAttribute('color', new THREE.BufferAttribute(k, 3));
-    this.eci.add(new THREE.Points(g, new THREE.PointsMaterial({ size: 1.5, sizeAttenuation: false, vertexColors: true, transparent: true, opacity: 0.75, depthWrite: false })));
+    g.setAttribute('brilho', new THREE.BufferAttribute(k, 2));
+    this.uEst = { uRelogio: this.uPt.uRelogio, uPx: this.uPt.uPx };
+    this.eci.add(new THREE.Points(g, new THREE.ShaderMaterial({ vertexShader: estVert, fragmentShader: estFrag, uniforms: this.uEst, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending })));
   }
 
   montarSatelites() {
@@ -170,8 +247,8 @@ export class Globo {
     this.p = at('position', 3); this.v = at('vel', 3); this.t0 = at('t0', 1); this.tipo = at('tipo', 1);
     g.setDrawRange(0, 0);
     this.uni = {
-      uT: { value: 0 }, uPx: { value: this.render.getPixelRatio() }, uSol: { value: new THREE.Vector3() },
-      uLiga: { value: [1, 1, 1, 1, 1] }, uCor: { value: TIPOS.map((t) => new THREE.Color(CORES[t])) },
+      uT: { value: 0 }, uPx: this.uPt.uPx, uSol: { value: new THREE.Vector3() },
+      uLiga: { value: [1, 1, 1, 1, 1] }, uOnda: { value: 1 }, uTam: { value: 1 }, uFoco: { value: this.focoEci }, uCor: { value: TIPOS.map((t) => new THREE.Color(CORES[t])) },
     };
     const m = new THREE.Points(g, new THREE.ShaderMaterial({ vertexShader: satVert, fragmentShader: satFrag, uniforms: this.uni, transparent: true, depthWrite: false }));
     m.frustumCulled = false;
@@ -197,9 +274,9 @@ export class Globo {
     this.estacao = new THREE.Group();
     this.estacao.visible = false;
     this.cena.add(this.estacao);
-    carregarEstacao().then((m) => { m.scale.setScalar(1 / 109); this.estacao.add(m); this.pedir(); }).catch(() => {});
+    this.modelo = carregarEstacao().then((m) => { m.scale.setScalar(1 / 109); this.estacao.add(m); this.aoCarregar?.(); }).catch(() => this.aoCarregar?.());
     const rotulo = (cls) => { const e = document.createElement('span'); e.className = `rotulo ${cls}`; e.hidden = true; this.caixa.append(e); return e; };
-    this.rotIss = rotulo('iss'); this.rotIss.textContent = 'Estação Espacial';
+    this.rotIss = rotulo('iss'); this.rotIss.innerHTML = '<i></i>Estação Espacial';
     this.rotCidade = rotulo('cidade');
     this.dica = rotulo('dica');
   }
@@ -213,7 +290,7 @@ export class Globo {
   adicionar(itens, tipo) {
     const k = TIPOS.indexOf(tipo);
     for (const s of itens) this.fila.push({ ...s, tipo: k });
-    this.pedir();
+    
   }
 
   processarFila() {
@@ -269,13 +346,14 @@ export class Globo {
   }
 
   // ---------- comandos
-  ligar(tipo, sim) { this.ligados[tipo] = sim ? 1 : 0; this.uni.uLiga.value = TIPOS.map((t) => this.ligados[t]); if (!sim) this.escolher(null); this.pedir(); }
+  ligar(tipo, sim) { this.ligados[tipo] = sim ? 1 : 0; if (!sim) this.escolher(null); }
 
   definirCidade(c) {
     this.cidade = c;
     this.pino.position.copy(deLatLon(c.lat, c.lon, 1.004));
+    this.foco.copy(this.pino.position).normalize();
     this.pino.visible = true;
-    this.rotCidade.textContent = c.nome;
+    this.rotCidade.textContent = c.nome; this.rotCidade.larg = null;
     const ang = raioDeVisao(420), n = this.pino.position.clone().normalize();
     const u = new THREE.Vector3(0, 1, 0).cross(n);
     if (u.lengthSq() < 1e-6) u.set(1, 0, 0);
@@ -291,16 +369,16 @@ export class Globo {
     this.circulo.geometry.setPositions(pts);
     this.circulo.computeLineDistances();
     this.circulo.visible = true;
-    this.pedir();
+    
   }
 
   voarPara(dir, dist) {
     this.seguir = false;
-    const de = this.cam.position.clone();
+    const de = this.livre.position.clone();
     const alvo = dir.clone().normalize();
-    if (semMovimento()) { this.cam.position.copy(alvo.multiplyScalar(dist)); this.pedir(); return; }
+    if (semMovimento()) { this.livre.position.copy(alvo.multiplyScalar(dist)); return; }
     this.voo = { de: de.clone().normalize(), dDe: de.length(), giro: new THREE.Quaternion().setFromUnitVectors(de.clone().normalize(), alvo), dPara: dist, t: 0 };
-    this.pedir();
+    
   }
 
   voarParaCidade(dist = 3.1) { if (this.cidade) this.voarPara(deLatLon(this.cidade.lat, this.cidade.lon), dist); }
@@ -314,9 +392,9 @@ export class Globo {
   }
 
   zoom(f) {
-    const d = THREE.MathUtils.clamp(this.cam.position.length() * f, this.ctrl.minDistance, this.ctrl.maxDistance);
-    this.voo = { de: this.cam.position.clone().normalize(), dDe: this.cam.position.length(), giro: new THREE.Quaternion(), dPara: d, t: semMovimento() ? 1 : 0.35 };
-    this.pedir();
+    const d = THREE.MathUtils.clamp(this.livre.position.length() * f, this.ctrl.minDistance, this.ctrl.maxDistance);
+    this.voo = { de: this.livre.position.clone().normalize(), dDe: this.livre.position.length(), giro: new THREE.Quaternion(), dPara: d, t: semMovimento() ? 1 : 0.35 };
+    
   }
 
   // ---------- escolher satélite
@@ -354,11 +432,11 @@ export class Globo {
     el.addEventListener('pointerdown', (e) => { ini = pos(e); });
     el.addEventListener('pointerup', (e) => {
       const [x, y] = pos(e);
-      if (ini && Math.hypot(x - ini[0], y - ini[1]) < 6) this.escolher(this.achar(x, y, e.pointerType === 'touch' ? 26 : 12));
+      if (this.vivo && ini && Math.hypot(x - ini[0], y - ini[1]) < 6) this.escolher(this.achar(x, y, e.pointerType === 'touch' ? 26 : 12));
       ini = null;
     });
     el.addEventListener('pointermove', (e) => {
-      if (e.pointerType === 'touch' || e.buttons || performance.now() - ultimo < 60) return;
+      if (!this.vivo || e.pointerType === 'touch' || e.buttons || performance.now() - ultimo < 60) return;
       ultimo = performance.now();
       const i = this.achar(...pos(e), 10);
       el.style.cursor = i === null ? 'grab' : 'pointer';
@@ -367,7 +445,7 @@ export class Globo {
     el.addEventListener('pointerleave', () => { if (this.sel == null) this.mostrarDica(null); });
   }
 
-  mostrarDica(i) { this.naDica = i; this.dica.hidden = i === null; if (i !== null) this.dica.textContent = this.sats[i].nome; }
+  mostrarDica(i) { this.naDica = i; this.dica.larg = null; this.dica.hidden = i === null; if (i !== null) this.dica.textContent = this.sats[i].nome; }
 
   escolher(i) {
     this.sel = i;
@@ -375,48 +453,36 @@ export class Globo {
     this.orbitaSel.visible = false;
     if (i !== null) this.tracarOrbita(this.orbitaSel, this.sats[i].rec, this.relogio.agora());
     this.aoEscolher?.(i === null ? null : this.sats[i]);
-    this.pedir();
+    
   }
 
-  // ---------- laço
-  medir() {
-    const { clientWidth: w, clientHeight: h } = this.caixa;
-    if (!w || !h) return;
-    Object.assign(this, { larg: w, alt: h });
-    this.render.setSize(w, h);
-    this.cam.aspect = w / h;
-    // na tela larga o texto fica à esquerda, então o globo vai para a direita
-    const larga = w > 900;
-    this.cam.fov = larga ? 38 : 44;
-    this.cam.setViewOffset(w, h, larga ? -w * 0.18 : 0, larga ? -h * 0.015 : 0, w, h);
-    this.cam.updateProjectionMatrix();
-    this.pedir();
-  }
-
-  pedir() { if (!this.quadro && this.naTela !== false) { this.quadro = requestAnimationFrame((t) => this.laco(t)); } }
+  // ---------- quadro (quem chama é o palco)
+  medir(w, h) { Object.assign(this, { larg: w, alt: h }); }
 
   rotular(el, p, dx = 0, dy = 0) {
-    const s = this.posicaoNaTela(p, new THREE.Vector3());
+    const s = this.posicaoNaTela(p, this.vTela ??= new THREE.Vector3());
     const fora = s.z > 1 || this.escondido(p) || s.x < 0 || s.x > this.larg || s.y < 0 || s.y > this.alt;
-    el.hidden = fora;
-    if (!fora && dx > 0 && s.x + dx + el.offsetWidth > this.larg - 6) dx = -dx - el.offsetWidth; // não corta na borda
-    if (!fora) el.style.transform = `translate(${Math.round(s.x + dx)}px, ${Math.round(s.y + dy)}px)`;
+    if (el.hidden !== fora) el.hidden = fora;
+    if (fora) return;
+    if (dx > 0 && s.x + dx + (el.larg ??= el.offsetWidth) > this.larg - 6) dx = -dx - el.larg; // não corta na borda
+    el.style.transform = `translate3d(${(s.x + dx).toFixed(1)}px, ${(s.y + dy).toFixed(1)}px, 0)`;
   }
 
-  laco(agora) {
-    this.quadro = 0;
-    const dt = Math.min(0.05, (agora - (this.antes ?? agora)) / 1000);
-    this.antes = agora;
+  /** Avança o céu: gira a Terra, move satélites, Sol e Estação. */
+  mover(dt, t) {
     const ms = this.relogio.agora(), d = new Date(ms), g = gstime(d);
     if (this.fila.length) this.processarFila();
     this.recalcular(ms);
     this.eci.rotation.y = -g;
     this.eci.updateMatrixWorld();
-    const s = paraCena(sunPos(jday(d)).rsun).normalize();
+    const s = paraCena(sunPos(jday(d)).rsun, this.vSol ??= new THREE.Vector3()).normalize();
     this.uni.uSol.value.copy(s);
     this.sol.copy(s).applyQuaternion(this.eci.quaternion);
+    this.focoEci.copy(this.foco).applyQuaternion((this.qInv ??= new THREE.Quaternion()).copy(this.eci.quaternion).invert());
     this.luz.position.copy(this.sol).multiplyScalar(10);
     this.uni.uT.value = (ms - this.base) / 1000;
+    this.uPt.uRelogio.value = t;
+    this.uTerra.uGiro.value = (t * 0.000012) % 1;
 
     if (this.iss) {
       const e = this.estadoEci(this.iss, ms);
@@ -424,14 +490,13 @@ export class Globo {
         const p = paraCena(e.position).applyQuaternion(this.eci.quaternion);
         const v = paraCena(e.velocity).applyQuaternion(this.eci.quaternion).normalize();
         const cima = p.clone().normalize();
-        if (this.seguir && !this.voo && this.dirIss) this.cam.position.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(this.dirIss, cima));
+        if (this.seguir && !this.voo && this.dirIss) this.livre.position.applyQuaternion(new THREE.Quaternion().setFromUnitVectors(this.dirIss, cima));
         this.dirIss = cima; this.velIss = v;
         const x = v.clone().addScaledVector(cima, -v.dot(cima)).normalize();
         this.estacao.matrixAutoUpdate = false;
         const dist = this.cam.position.distanceTo(p);
         const esc = THREE.MathUtils.clamp(dist * 0.1, 0.09, 0.4);
         this.estacao.matrix.makeBasis(x, cima, x.clone().cross(cima)).scale(new THREE.Vector3(esc, esc, esc)).setPosition(p);
-        this.estacao.visible = true;
         this.pIss = p;
         if (Math.abs(ms - this.orbitaDe) > 600_000) { this.tracarOrbita(this.orbita, this.iss, ms); this.orbitaDe = ms; }
       }
@@ -441,18 +506,25 @@ export class Globo {
       f.t = Math.min(1, f.t + dt / 1.5);
       const k = f.t < 0.5 ? 4 * f.t ** 3 : 1 - (-2 * f.t + 2) ** 3 / 2;
       const arco = Math.sin(Math.PI * k) * 0.35 * f.giro.angleTo(new THREE.Quaternion());
-      this.cam.position.copy(f.de).applyQuaternion(new THREE.Quaternion().slerp(f.giro, k)).multiplyScalar(f.dDe + (f.dPara - f.dDe) * k + arco);
+      this.livre.position.copy(f.de).applyQuaternion(new THREE.Quaternion().slerp(f.giro, k)).multiplyScalar(f.dDe + (f.dPara - f.dDe) * k + arco);
       if (f.t >= 1) this.voo = null;
     }
     this.ctrl.update();
-    this.cam.updateMatrixWorld();
-    if (this.pIss) this.rotular(this.rotIss, this.pIss, 0, 26);
-    if (this.cidade) this.rotular(this.rotCidade, this.pino.position, 12, -10);
-    if (this.naDica != null) {
+  }
+
+  /** Órbitas, cidade e nomes só aparecem quando o capítulo pede. */
+  marcar(forca, nomes) {
+    const on = forca > 0.02;
+    this.estacao.visible = on && !!this.pIss;
+    this.orbita.visible = on && this.orbita.geometry.attributes.instanceStart != null;
+    this.circulo.visible = this.pino.visible = nomes && !!this.cidade;
+    this.orbita.material.opacity = 0.9 * forca;
+    if (!nomes) this.orbitaSel.visible = false;
+    if (on && this.pIss) this.rotular(this.rotIss, this.pIss, 0, 26); else this.rotIss.hidden = true;
+    if (nomes && this.cidade) this.rotular(this.rotCidade, this.pino.position, 12, -10); else this.rotCidade.hidden = true;
+    if (nomes && this.naDica != null) {
       const j = this.naDica * 3, q = this.uni.uT.value - this.t0[this.naDica];
       this.rotular(this.dica, new THREE.Vector3(this.p[j] + this.v[j] * q, this.p[j + 1] + this.v[j + 1] * q, this.p[j + 2] + this.v[j + 2] * q).applyQuaternion(this.eci.quaternion), 12, -10);
-    }
-    this.render.render(this.cena, this.cam);
-    this.pedir();
+    } else if (!this.dica.hidden) this.dica.hidden = true;
   }
 }

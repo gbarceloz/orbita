@@ -11,12 +11,45 @@ const el = (nome, at = {}, texto) => {
 };
 
 export class Ceu {
-  constructor(svg) {
-    this.svg = svg;
-    new ResizeObserver(() => this.desenhar()).observe(svg);
+  constructor(svg, tela) {
+    this.svg = svg; this.tela = tela; this.ctx = tela.getContext('2d');
+    this.f = 1; this.noite = 0;
+    this.brilho = this.halo();
+    new ResizeObserver(() => { this.estrelas(); this.desenhar(); }).observe(svg);
   }
 
-  mostrar(passagem, hora) { this.p = passagem; this.hora = hora; this.desenhar(); this.animar(); }
+  halo() { // o clarão da Estação, desenhado uma vez
+    const c = document.createElement('canvas'); c.width = c.height = 256;
+    const x = c.getContext('2d'), g = x.createRadialGradient(128, 128, 0, 128, 128, 128);
+    g.addColorStop(0, '#ffffff'); g.addColorStop(0.05, '#fffaf0'); g.addColorStop(0.12, 'rgba(255,222,184,.5)'); g.addColorStop(0.35, 'rgba(255,196,150,.12)'); g.addColorStop(1, 'rgba(255,185,138,0)');
+    x.fillStyle = g; x.fillRect(0, 0, 256, 256);
+    x.globalCompositeOperation = 'lighter';
+    for (const [w, h] of [[256, 2.2], [2.2, 256]]) { const r = w > h ? x.createLinearGradient(0, 0, 256, 0) : x.createLinearGradient(0, 0, 0, 256); r.addColorStop(0.1, 'rgba(255,230,205,0)'); r.addColorStop(0.5, 'rgba(255,244,230,.75)'); r.addColorStop(0.9, 'rgba(255,230,205,0)'); x.fillStyle = r; x.fillRect(128 - w / 2, 128 - h / 2, w, h); }
+    return c;
+  }
+
+  estrelas() {
+    const L = this.svg.clientWidth, A = this.svg.clientHeight, d = Math.min(devicePixelRatio, 1.5);
+    if (!L || !A) return;
+    this.L = L; this.A = A; this.d = d;
+    this.tela.width = L * d; this.tela.height = A * d;
+    let k = 41; const acaso = () => (k = (k * 16807) % 2147483647) / 2147483647;
+    // três camadas que cintilam fora de compasso: sai mais barato que desenhar estrela por estrela
+    this.camadas = [0, 1, 2].map(() => {
+      const c = document.createElement('canvas'); c.width = L * d; c.height = A * d;
+      const x = c.getContext('2d'); x.scale(d, d);
+      const n = Math.round((L * A) / 5200);
+      for (let i = 0; i < n; i++) {
+        const y = acaso() ** 1.25 * A * 0.84, r = 0.35 + acaso() ** 9 * 1.5;
+        x.globalAlpha = (0.25 + acaso() * 0.75) * (1 - (y / A) ** 3);
+        x.fillStyle = acaso() > 0.75 ? '#ffe3c8' : '#dfe6ff';
+        x.beginPath(); x.arc(acaso() * L, y, r, 0, 7); x.fill();
+      }
+      return c;
+    });
+  }
+
+  mostrar(passagem, hora) { this.p = passagem; this.hora = hora; this.desenhar(); }
 
   desenhar() {
     const { svg, p } = this;
@@ -28,7 +61,7 @@ export class Ceu {
     const estreito = L < 700;
     // a foto usa object-fit: cover ancorada embaixo
     const altFoto = Math.max(A, L / PROPORCAO);
-    const chao = A - (1 - HORIZONTE) * altFoto, topo = estreito ? 46 : 54;
+    const chao = A - (1 - HORIZONTE) * altFoto, topo = estreito ? A * 0.36 : 96;
 
     // azimute sem o salto de 360° → 0°
     let volta = 0, antes = null;
@@ -57,7 +90,7 @@ export class Ceu {
     const caminho = (lista) => lista.map((q, i) => `${i ? 'L' : 'M'}${X(q.u).toFixed(1)} ${Y(q.alt).toFixed(1)}`).join('');
     svg.append(el('path', { d: caminho(pts), class: 'invisivel' }));
     const v = p.visivel;
-    this.trecho = null;
+    this.trecho = this.q = null;
     if (!v) return;
     const em = (t) => { // interpola a posição num instante
       const i = Math.max(1, pts.findIndex((q) => q.t >= t)), a = pts[i - 1], b = pts[i], f = (t - a.t) / (b.t - a.t);
@@ -66,8 +99,8 @@ export class Ceu {
     this.em = em;
     const ini = em(v.inicio.t), fim = em(v.fim.t), pico = em(v.pico.t);
     const vis = [ini, ...pts.filter((q) => q.t > ini.t && q.t < fim.t), fim];
-    svg.append(el('path', { d: caminho(vis), class: 'halo' }));
-    this.trecho = el('path', { d: caminho(vis), class: 'visivel', pathLength: 1 });
+    this.aura = el('path', { d: caminho(vis), class: 'halo' }); svg.append(this.aura);
+    this.trecho = el('path', { d: caminho(vis), class: 'visivel' });
     svg.append(this.trecho);
 
     const paraDireita = fim.u >= ini.u;
@@ -87,37 +120,51 @@ export class Ceu {
     etiqueta(ini, [this.hora(v.inicio.t), v.surgeDaSombra ? 'sai da sombra' : 'aparece'], antesLado);
     etiqueta(fim, [this.hora(v.fim.t), v.someNaSombra ? 'apaga na sombra' : 'desaparece'], depoisLado);
     if (Math.min(pico.t - ini.t, fim.t - pico.t) > 35_000) etiqueta(pico, [this.hora(v.pico.t), `${Math.round(v.pico.alt)}° de altura`], 'middle');
-    this.astro = el('circle', { r: 7, class: 'astro' });
-    svg.append(this.astro);
-    this.colocar(1);
+    this.vis = vis;
+    this.rotulos = [...svg.querySelectorAll('.etiqueta, .no')];
+    this.colocar(this.f);
   }
 
+  /** Leva a Estação até a fração f do trecho visível. */
   colocar(f) {
-    if (!this.astro) return;
-    const v = this.p.visivel, q = this.em(v.inicio.t + (v.fim.t - v.inicio.t) * f);
-    this.astro.setAttribute('cx', this.X(q.u));
-    this.astro.setAttribute('cy', this.Y(q.alt));
-    this.trecho.style.strokeDasharray = f < 1 ? this.fracao(f) : '';
+    this.f = f;
+    if (!this.trecho || !this.p?.visivel) return;
+    const v = this.p.visivel;
+    this.q = this.em(v.inicio.t + (v.fim.t - v.inicio.t) * f);
+    // o traço é revelado pela posição na horizontal do tempo: cada ponto guarda seu instante
+    const passados = this.vis.filter((p) => p.t < this.q.t);
+    const pts = [...passados, this.q];
+    const d = pts.length > 1 ? pts.map((p, i) => `${i ? 'L' : 'M'}${this.X(p.u).toFixed(1)} ${this.Y(p.alt).toFixed(1)}`).join('') : '';
+    this.trecho.setAttribute('d', d); this.aura.setAttribute('d', d);
   }
 
-  fracao(f) { // comprimento percorrido até o instante f, para revelar o traço junto com o astro
-    const total = this.trecho.getTotalLength();
-    const alvoX = +this.astro.getAttribute('cx'), alvoY = +this.astro.getAttribute('cy');
-    let a = 0, melhor = 0, d = Infinity;
-    for (let i = 0; i <= 90; i++) { a = (total * i) / 90; const p = this.trecho.getPointAtLength(a); const e = Math.hypot(p.x - alvoX, p.y - alvoY); if (e < d) { d = e; melhor = i / 90; } }
-    return `${melhor} 1`;
+  /** Um quadro do céu. noite: 0 = entardecer, 1 = olhos acostumados ao escuro. */
+  quadro(t, noite, aparece) {
+    const { ctx: x, d } = this;
+    if (!this.camadas) return;
+    x.setTransform(1, 0, 0, 1, 0, 0); x.clearRect(0, 0, this.tela.width, this.tela.height);
+    const base = 0.22 + noite * 0.78;
+    this.camadas.forEach((c, i) => { x.globalAlpha = base * (0.68 + 0.32 * Math.sin(t * (0.8 + i * 0.37) + i * 2.1)); x.drawImage(c, 0, 0); });
+    if (!this.q || aparece < 0.01) { x.globalAlpha = 1; return; }
+    x.setTransform(d, 0, 0, d, 0, 0);
+    const X = this.X(this.q.u), Y = this.Y(this.q.alt), v = this.p.visivel;
+    // perto das pontas ela acende e apaga, como na sombra da Terra
+    const ponta = Math.min(1, this.f / 0.05, v.someNaSombra ? (1 - this.f) / 0.06 : 1);
+    const tam = (this.L < 700 ? 110 : 170) * (0.72 + 0.28 * Math.max(0, ponta)) * (1 + Math.sin(t * 3.1) * 0.02);
+    x.globalCompositeOperation = 'lighter'; x.globalAlpha = aparece * (0.25 + 0.75 * Math.max(0, ponta));
+    x.drawImage(this.brilho, X - tam / 2, Y - tam / 2, tam, tam);
+    x.globalCompositeOperation = 'source-over'; x.globalAlpha = 1;
   }
 
-  animar() {
-    cancelAnimationFrame(this.q);
-    if (!this.p?.visivel || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    let ini;
-    const passo = (t) => {
-      ini ??= t;
-      const f = Math.min(1, (t - ini) / 5000);
-      this.colocar(f);
-      if (f < 1) this.q = requestAnimationFrame(passo);
-    };
-    this.q = requestAnimationFrame(passo);
+  /** Repete a passagem inteira em 6 segundos. */
+  animar(aoFim) { this.tocando = { ini: null, aoFim }; }
+  tocar(agora) {
+    const a = this.tocando;
+    if (!a) return false;
+    a.ini ??= agora;
+    const f = Math.min(1, (agora - a.ini) / 6000);
+    this.colocar(f);
+    if (f >= 1) { this.tocando = null; a.aoFim?.(); }
+    return true;
   }
 }

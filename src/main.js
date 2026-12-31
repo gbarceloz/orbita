@@ -2,8 +2,11 @@ import './style.css';
 import { preverPassagens, criarSatrec, epocaTle, direcao, olhar } from './passagens.js';
 import { GRUPOS, carregarGrupo, carregarLocal, ehIss, maisNovo } from './dados.js';
 import { carregarCidades, buscarLocal, buscarNaRede, juntar, regiao, maisProxima, peloFuso } from './cidades.js';
-import { Globo, TIPOS, CORES } from './globo.js';
+import { TIPOS, CORES } from './globo.js';
+import { Palco } from './palco.js';
 import { Ceu } from './ceu.js';
+import { Roteiro, odometro, parado } from './roteiro.js';
+import { Som } from './som.js';
 
 const $ = (id) => document.getElementById(id);
 const embutida = window.self !== window.top; // dentro de outra página, baixar arquivo e localização são bloqueados
@@ -19,8 +22,10 @@ const relogio = {
   vivo: true,
 };
 
-let cidade = null, iss = null, issRec = null, passagens = [], sel = null, nuvens = null, globo = null;
-const ceu = new Ceu($('trajeto'));
+let cidade = null, iss = null, issRec = null, passagens = [], sel = null, nuvens = null, globo = null, palco = null;
+document.documentElement.classList.add('antes');
+const roteiro = new Roteiro();
+const ceu = new Ceu($('trajeto'), $('astros'));
 
 // ---------- textos de data no fuso da cidade
 const fmt = (o) => new Intl.DateTimeFormat('pt-BR', { timeZone: cidade.fuso, ...o });
@@ -91,8 +96,25 @@ function responder(visiveis) {
     no('p', {}, passando ? `Está passando agora em ${cidade.nome}` : `Próxima chance em ${cidade.nome}`),
     no('p', { class: 'quando' }, `${maiuscula(dia(v.inicio.t))}, ${hora(v.inicio.t)}`),
     no('p', {}, `Olhe para o ${direcao(v.inicio.az)}. Ela ${altoNoCeu(v.pico.alt)} e some ${duracao(v.fim.t - v.inicio.t)} depois, a ${direcao(v.fim.az)}.`),
-    no('p', { class: 'falta', id: 'falta' }, passando ? 'Corra para fora.' : `Faltam ${falta(v.inicio.t - agora)}.`),
+    passando ? no('p', { class: 'falta' }, 'Corra para fora.') : no('div', { class: 'conta', id: 'conta', role: 'timer', 'aria-label': `Faltam ${falta(v.inicio.t - agora)}` }),
   );
+}
+
+/** Contagem até a próxima passagem, no começo e no fim da página. */
+function contar() {
+  const p = passagens.find((q) => q.visivel && q.visivel.fim.t > Date.now());
+  const d = p ? Math.max(0, p.visivel.inicio.t - Date.now()) : 0, s = Math.floor(d / 1000);
+  const partes = [[Math.floor(s / 86400), 'dias'], [Math.floor(s / 3600) % 24, 'horas'], [Math.floor(s / 60) % 60, 'min'], [s % 60, 's']].filter(([n], i) => i || n);
+  const c = $('conta');
+  if (c && p) {
+    if (c.children.length !== partes.length) c.replaceChildren(...partes.map(([, u]) => no('div', {}, no('span', {}), no('small', {}, u))));
+    partes.forEach(([n], i) => odometro(c.children[i].firstElementChild, String(n).padStart(2, '0')));
+  }
+  const f = $('fim-conta');
+  f.hidden = !p || !d;
+  if (p && d) odometro(f, partes.map(([n]) => String(n).padStart(2, '0')).join(':'));
+  $('calendario2').hidden = !p || embutida;
+  $('fim-texto').textContent = !p ? 'Volte em alguns dias: as noites boas vêm em ciclos.' : d ? `Falta isto para ela cruzar o céu de ${cidade.nome}. Avise alguém.` : `Ela está passando agora no céu de ${cidade.nome}. Vá olhar.`;
 }
 
 function nuvensEm(t) {
@@ -113,12 +135,12 @@ function tabela() {
     return;
   }
   const titulos = ['Quando', 'De onde vem, para onde vai', 'Altura no céu', 'Duração', 'Brilho', 'Nuvens'];
-  const corpo = lista.map((p) => {
+  const corpo = lista.map((p, i) => {
     const v = p.visivel, t = v?.inicio.t ?? p.culmina, alt = v?.pico.alt ?? p.alturaMaxima;
-    const botao = no('button', { type: 'button', class: 'linha', 'aria-pressed': String(p === sel), onclick: () => { sel = p; tabela(); mostrarSel(); document.querySelector('.lista .linha[aria-pressed=true]')?.focus({ preventScroll: true }); $('passagens').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' }); } },
+    const botao = no('button', { type: 'button', class: 'linha', 'aria-pressed': String(p === sel), onclick: () => { sel = p; tabela(); mostrarSel(); document.querySelector('.lista .linha[aria-pressed=true]')?.focus({ preventScroll: true }); irPara($('passagens')); ceu.colocar(1); } },
       no('b', {}, hora(t)), ` ${dia(t)}`);
     const cel = (rot, ...f) => no('td', { 'data-l': rot }, ...f);
-    const barra = no('span', { class: 'altura', 'aria-hidden': 'true' }, no('i', { style: `width:${Math.round((alt / 90) * 100)}%` }));
+    const barra = no('span', { class: 'altura', 'aria-hidden': 'true' }, no('i', { style: `width:${Math.round((alt / 90) * 100)}%;--i:${i}` }));
     return no('tr', { class: [p === sel && 'atual', !v && 'apagada'].filter(Boolean).join(' ') },
       no('th', { scope: 'row' }, botao),
       cel(titulos[1], v ? `${maiuscula(direcao(v.inicio.az))} para ${direcao(v.fim.az)}` : `${maiuscula(direcao(p.pontos[0].az))} para ${direcao(p.pontos.at(-1).az)}`),
@@ -132,7 +154,21 @@ function tabela() {
     no('tbody', {}, ...corpo)));
 }
 
+const irPara = (el) => el.scrollIntoView({ behavior: parado ? 'auto' : 'smooth' });
+
+/** Os três passos da noite, com os dados da passagem escolhida. */
+function passosDaNoite() {
+  const v = sel?.visivel, s = $('passagens');
+  s.classList.toggle('sem-visivel', !v);
+  if (!v) return;
+  $('p1-t').textContent = `Às ${hora(v.inicio.t - 600_000)}, vá para fora`;
+  $('p2-t').textContent = `Olhe para o ${direcao(v.inicio.az)}`;
+  $('p2-d').textContent = `Às ${hora(v.inicio.t)} ela ${v.surgeDaSombra ? 'sai da sombra' : 'aparece'} a ${Math.round(v.inicio.alt)}° do horizonte. Um punho com o braço esticado mede uns 10°.`;
+  $('p3-t').textContent = `Siga com os olhos por ${duracao(v.fim.t - v.inicio.t)}`;
+}
+
 function mostrarSel() {
+  passosDaNoite();
   $('acoes').hidden = !sel;
   if (!sel) { $('descricao').textContent = ''; ceu.mostrar(null); return; }
   const v = sel.visivel;
@@ -236,16 +272,15 @@ $('ir').addEventListener('click', () => globo?.voarParaEstacao());
 $('mais').addEventListener('click', () => globo?.zoom(0.78));
 $('menos').addEventListener('click', () => globo?.zoom(1.3));
 $('todas').addEventListener('change', tabela);
-$('repetir').addEventListener('click', () => ceu.animar());
+$('repetir').addEventListener('click', () => { $('passagens').classList.add('contando'); ceu.animar(() => $('passagens').classList.remove('contando')); });
 $('noglobo').addEventListener('click', () => {
   if (!sel || !globo) return;
   relogio.ajustar(20, (sel.visivel?.inicio.t ?? sel.nasce) - 60_000);
   globo.voarParaCidade(2.35);
-  const alvo = innerWidth > 900 ? $('inicio') : $('globo');
-  alvo.scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  irPara($('aovivo'));
 });
-$('calendario').addEventListener('click', () => {
-  const v = sel?.visivel;
+const salvar = (p) => {
+  const v = p?.visivel;
   if (!v) return;
   const z = (t) => new Date(t).toISOString().replace(/[-:]|\.\d+/g, '');
   const txt = (s) => s.replace(/([,;\\])/g, '\\$1');
@@ -255,7 +290,9 @@ $('calendario').addEventListener('click', () => {
   const a = no('a', { href: URL.createObjectURL(new Blob([ics], { type: 'text/calendar' })), download: 'estacao-espacial.ics' });
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-});
+};
+$('calendario').addEventListener('click', () => salvar(sel));
+$('calendario2').addEventListener('click', () => salvar(passagens.find((p) => p.visivel && p.visivel.fim.t > Date.now())));
 
 const NOME_TIPO = { estacao: 'Estações', ciencia: 'Ciência', terra: 'Clima e Terra', geo: 'Geoestacionários', internet: 'Internet' };
 const contagem = Object.fromEntries(TIPOS.map((t) => [t, 0]));
@@ -284,15 +321,10 @@ function tique() {
   }
   const s = relogio.vivo && !escolhido ? e : globo?.estadoEci(issRec, Date.now());
   if (s) {
-    $('f-altura').textContent = `${num.format(Math.hypot(s.position.x, s.position.y, s.position.z) - 6371)} km`;
-    $('f-vel').textContent = `${num.format(Math.hypot(s.velocity.x, s.velocity.y, s.velocity.z) * 3600)} km/h`;
+    $('vel-bordo').textContent = `${num.format(Math.hypot(s.velocity.x, s.velocity.y, s.velocity.z) * 3600)} km/h`;
+    if (relogio.vivo && !escolhido) $('onde-iss').textContent = $('agora').textContent;
   }
-  const prox = passagens.find((p) => p.visivel && p.visivel.fim.t > Date.now());
-  const f = $('falta');
-  if (f && prox) {
-    const d = prox.visivel.inicio.t - Date.now();
-    if (d > 0) f.textContent = `Faltam ${falta(d)}.`;
-  }
+  contar();
   if (passagens.length && passagens[0].poe < Date.now() - 5000) calcular(); // a passagem acabou: anda a fila
 }
 setInterval(tique, 1000);
@@ -307,7 +339,6 @@ function usarIss(tle, fonte) {
   const ep = epocaTle(novo.l1), dias = (Date.now() - ep) / DIA;
   $('origem').textContent = `Órbita medida em ${new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).format(ep).replace('.', '')} (${fonte})${dias > 7 ? ': desatualizada, os horários podem errar' : ''}`;
   $('origem').classList.toggle('velha', dias > 7);
-  $('f-voltas').textContent = Number(novo.l2.slice(52, 63)).toLocaleString('pt-BR', { maximumFractionDigits: 1 });
   calcular();
 }
 
@@ -322,13 +353,157 @@ function semRepetir(itens) {
   });
 }
 
-async function iniciar() {
-  const [local] = await Promise.all([carregarLocal('stations').catch(() => null), carregarCidades()]);
-  try { globo = new Globo($('globo'), { relogio, aoEscolher: (s) => { escolhido = s; tique(); } }); } catch (e) {
-    console.error(e);
-    $('globo').classList.add('sem3d', 'pronto');
-    $('globo').textContent = 'Este navegador não conseguiu abrir o globo 3D. As passagens abaixo funcionam normalmente.';
+// ---------- entrada: o Sol sobe conforme os arquivos chegam
+let prontos = 0, mostrado = 0, aberto = false;
+const PECAS = 5; // três mapas e dois modelos
+const chegou = () => { prontos++; };
+function abrir() {
+  if (aberto) return;
+  aberto = true;
+  document.documentElement.classList.remove('antes');
+  $('entrada').classList.add('abriu');
+  setTimeout(() => $('entrada').remove(), 1400);
+}
+setTimeout(abrir, 9000); // rede lenta não prende ninguém do lado de fora
+
+// ---------- régua de capítulos
+const CAPITULOS = [['inicio', 'Início', ['inicio']], ['satelites', 'Satélites', ['enxame']], ['abordo', 'A bordo', ['janela']], ['estacao', 'A Estação', ['raiox']], ['porque', 'A luz', ['sombra']], ['passagens', 'Seu céu', ['mergulho', 'ceu']], ['dez-dias', '10 dias', ['noites']], ['aovivo', 'Ao vivo', ['aovivo', 'fim']]];
+const marcos = CAPITULOS.map(([alvo, nome, cenas]) => {
+  const a = no('a', { href: `#${alvo}`, 'aria-label': nome }, no('span', { 'aria-hidden': 'true' }, nome));
+  $('regua').append(a);
+  return { a, cenas: cenas.map((c) => roteiro.cena(c)), p: -1 };
+});
+let capitulo = -1;
+const som = new Som();
+$('som').addEventListener('click', async () => { const on = await som.alternar(); $('som').setAttribute('aria-pressed', String(on)); $('som').querySelector('span').textContent = on ? 'Som ligado' : 'Som desligado'; });
+
+function regua() {
+  const meio = roteiro.y + roteiro.vh * 0.5;
+  marcos.forEach((m, i) => {
+    const ini = m.cenas[0].topo, fim = m.cenas.at(-1).topo + m.cenas.at(-1).alt, p = Math.min(1, Math.max(0, (meio - ini) / (fim - ini)));
+    if (Math.abs(p - m.p) > 0.002 || (p !== m.p && (p === 0 || p === 1))) { m.p = p; m.a.style.setProperty('--p', p.toFixed(3)); }
+    if (meio >= ini && meio < fim && capitulo !== i) {
+      marcos[capitulo]?.a.removeAttribute('aria-current');
+      m.a.setAttribute('aria-current', 'true');
+      if (capitulo >= 0) som.nota(i);
+      capitulo = i;
+      document.documentElement.classList.toggle('no-inicio', i === 0);
+      for (const l of document.querySelectorAll('.topo nav a')) l.getAttribute('href') === m.a.getAttribute('href') ? l.setAttribute('aria-current', 'true') : l.removeAttribute('aria-current');
+    }
+  });
+}
+
+// a barra de cima sai da frente quando a pessoa desce e volta quando ela sobe
+let yAntes = scrollY;
+addEventListener('scroll', () => { const d = scrollY - yAntes; if (Math.abs(d) > 8) { $('topo').classList.toggle('recolhe', d > 0 && scrollY > innerHeight * 0.6); yAntes = scrollY; } }, { passive: true });
+$('topo').addEventListener('focusin', () => $('topo').classList.remove('recolhe'));
+
+// girar a Estação com o dedo ou o mouse
+{
+  const t = roteiro.cena('raiox').el.querySelector('.tela'); let x = null;
+  t.addEventListener('pointerdown', (e) => { x = e.clientX; });
+  addEventListener('pointermove', (e) => { if (x === null || !palco) return; const d = e.clientX - x; x = e.clientX; palco.giro += d * 0.006; palco.giroV = d * 0.25; }, { passive: true });
+  for (const f of ['pointerup', 'pointercancel']) addEventListener(f, () => { x = null; });
+}
+// botões que puxam de leve na direção do cursor
+if (matchMedia('(pointer: fine)').matches && !parado) for (const b of document.querySelectorAll('.botao')) {
+  b.addEventListener('pointermove', (e) => { const r = b.getBoundingClientRect(); b.style.translate = `${(e.clientX - r.left - r.width / 2) * 0.16}px ${(e.clientY - r.top - r.height / 2) * 0.28}px`; });
+  b.addEventListener('pointerleave', () => { b.style.translate = ''; b.style.transition = 'translate .6s cubic-bezier(.16,1,.3,1), scale .3s'; setTimeout(() => { b.style.transition = ''; }, 600); });
+}
+
+// ---------- o laço: um só para a página inteira, no ritmo da tela da pessoa (60, 120, 144 Hz…)
+const guardado = new Map(); // só escreve no DOM o que mudou
+function css(el, nome, v) { const k = `${el.id}${nome}`; if (guardado.get(k) !== v) { guardado.set(k, v); el.style.setProperty(nome, v); } }
+function texto(id, v) { const e = $(id); if (e.textContent !== v) e.textContent = v; }
+const faixa = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+const vivoTexto = document.querySelector('.vivo-texto'); vivoTexto.id = 'vivo-texto';
+const pecas = [...$('etiquetas').children].map((e) => ({ e, p: e.dataset.p.split(',').map(Number), o: {} }));
+let ultimo = 0, totalVisto = 0;
+
+function quadro(agora) {
+  requestAnimationFrame(quadro);
+  const ms = agora - ultimo, dt = Math.min(0.05, ms / 1000); ultimo = agora;
+  if (!aberto) {
+    mostrado += (Math.min(1, prontos / PECAS) - mostrado) * (1 - Math.exp(-dt * 7));
+    const v = mostrado > 0.985 ? 1 : mostrado;
+    $('entrada').style.setProperty('--c', v.toFixed(3)); texto('carga', String(Math.round(v * 100)));
+    if (v === 1 || !palco) abrir();
   }
+  const onde = roteiro.avancar(dt), t = agora / 1000;
+  regua(); som.seguir(roteiro.vel);
+  const C = (id) => roteiro.cena(id);
+
+  // céu da pessoa
+  const c = C('ceu');
+  if (c.perto) {
+    const p = parado ? 0 : c.p, tela = $('quintal');
+    css(tela, '--surge', (c.p > 0 || !palco || parado ? palco && !parado ? faixa(0, 0.035, c.p) : 1 : 0).toFixed(3));
+    const noite = faixa(0.26, 0.42, p); css(tela, '--noite', noite.toFixed(3)); css(tela, '--noite2', noite.toFixed(3));
+    const casas = tela.querySelector('.casas'); casas.style.transform = `translate3d(${(-(palco?.mx ?? 0) * 9).toFixed(1)}px,0,0) scale(${(1.03 + (1 - faixa(0, 0.2, p)) * 0.12).toFixed(4)})`;
+    if (!ceu.tocar(agora) && sel?.visivel) {
+      const f = parado || p < 0.27 ? 1 : p < 0.58 ? 0 : Math.min(1, (p - 0.58) / 0.36);
+      if (Math.abs(f - ceu.f) > 0.0005 || (f !== ceu.f && (f === 0 || f === 1))) ceu.colocar(f);
+      const contando = !parado && p > 0.27 && p < 0.955;
+      if (c.contando !== contando) { c.contando = contando; c.el.classList.toggle('contando', contando); }
+      const alvo = p > 0.43 && p < 0.6;
+      if (c.alvo !== alvo) { c.alvo = alvo; const nome = direcao(sel.visivel.inicio.az); for (const e of $('trajeto').querySelectorAll('.cardeal')) e.classList.toggle('alvo', alvo && (e.textContent === nome || e.textContent === SIGLA[nome])); }
+      if (p > 0.57 && ceu.q) {
+        const o = olhar(issRec, ceu.q.t, cidade);
+        texto('l-hora', horaSeg(ceu.q.t)); texto('l-alt', `${Math.round(o.alt)}°`); texto('l-dist', `${num.format(o.dist)} km`);
+      }
+    }
+    ceu.quadro(t, noite, p > 0.27 && p < 0.46 && !ceu.tocando ? 0 : 1);
+  }
+  const n = C('noites');
+  if (n.perto) { css($('mesa'), '--m', parado ? '1' : faixa(0.05, 0.8, Math.min(1, n.entra + (n.p > 0 ? 1 : 0))).toFixed(3)); if (n.entra > 0.45) $('mesa').classList.add('vista'); }
+  const f = C('fim'); if (f.perto) css($('letreiro'), '--p', parado ? '1' : faixa(0, 0.9, f.p).toFixed(4));
+  const h = C('inicio');
+  if (h.perto && !parado && innerWidth > 900) { const k = faixa(0, 0.9, h.p), e = h.el.querySelector('.tela'); if (h.k !== k) { h.k = k; e.style.opacity = 1 - k; e.style.transform = k ? `translate3d(0,${(-k * 120).toFixed(1)}px,0)` : ''; e.style.visibility = k > 0.99 ? 'hidden' : ''; } }
+  const q = C('enxame'); if (q.perto && q.entra > 0.55 && contagemTotal()) { const s = num.format(contagemTotal()); if (s !== totalVisto) { totalVisto = s; odometro($('total'), s); } }
+  if (q.perto) { if (q.p > 0.2) odometro($('q-internet'), num.format(contagem.internet)); if (q.p > 0.48) odometro($('q-geo'), num.format(contagem.geo)); }
+
+  const av = C('aovivo'); if (av.perto) css(vivoTexto, '--k', parado ? '1' : faixa(0.45, 1, av.entra).toFixed(3));
+
+  if (!palco) return;
+  if (aberto) palco.abertura = Math.min(1, palco.abertura + dt / (parado ? 0.01 : 3.4));
+  const coberto = (onde.de === 'ceu' && c.p > 0.04 && c.sai <= 0) || document.hidden;
+  if (coberto) { globo.vivo = false; return; }
+  palco.vigiar(ms);
+  palco.quadro(dt, onde);
+  document.documentElement.dataset.nivel = palco.nivel;
+
+  // nomes das peças, presos ao modelo
+  const x = C('raiox'), ab = x.perto ? faixa(0.56, 0.66, x.p) * (1 - faixa(0.8, 0.86, x.p)) : 0;
+  if (ab > 0 || pecas.on) {
+    pecas.on = ab > 0;
+    const larg = innerWidth > 900 ? 196 : 138, afasta = innerWidth > 900 ? 62 : 36;
+    if (palco.nave) {
+      for (const q of pecas) { palco.naTela(...q.p, q.o); q.y = q.o.y; }
+      const fila = [...pecas].sort((u, w) => u.y - w.y); // nomes nunca se sobrepõem
+      fila.forEach((q, i) => { if (i) q.y = Math.max(q.y, fila[i - 1].y + (innerWidth > 900 ? 76 : 62)); });
+      pecas.forEach((q, i) => {
+        const k = faixa(i * 0.16, i * 0.16 + 0.5, ab);
+        const x2 = Math.min(innerWidth - larg - 12, Math.max(afasta, q.o.x + afasta)), y2 = Math.min(innerHeight - 150, Math.max(90, q.y)) - 12;
+        q.e.style.transform = `translate3d(${x2.toFixed(1)}px,${y2.toFixed(1)}px,0)`; q.e.style.opacity = k; q.e.style.setProperty('--v', k);
+      });
+    }
+  }
+  const s = C('sombra');
+  if (s.perto) {
+    const v = $('visto'); css(v, '--k', (faixa(0.02, 0.12, s.p) * (1 - s.sai)).toFixed(3)); css(v, '--f', faixa(0.22, 0.98, s.p).toFixed(4)); css(v, '--b', (palco.brilhoVisto ?? 0).toFixed(3));
+  }
+}
+const SIGLA = { norte: 'N', nordeste: 'NE', leste: 'L', sudeste: 'SE', sul: 'S', sudoeste: 'SO', oeste: 'O', noroeste: 'NO' };
+const contagemTotal = () => Object.values(contagem).reduce((a, b) => a + b, 0);
+
+async function iniciar() {
+  try { palco = new Palco($('globo'), { relogio, aoEscolher: (s) => { escolhido = s; tique(); }, aoCarregar: chegou }); globo = palco.globo; } catch (e) {
+    console.error(e);
+    document.documentElement.classList.add('sem3d');
+    roteiro.medir();
+  }
+  requestAnimationFrame((t) => { ultimo = t; quadro(t); });
+  const [local] = await Promise.all([carregarLocal('stations').catch(() => null), carregarCidades()]);
   let salva = null;
   try { salva = JSON.parse(localStorage.getItem('orbita-cidade')); } catch { /* sem armazenamento */ }
   const valida = salva && Number.isFinite(salva.lat) && Number.isFinite(salva.lon) && salva.nome && salva.fuso;
@@ -337,24 +512,24 @@ async function iniciar() {
   botoesVel();
   escolherCidade(c, { voar: false, guardar: false });
   if (local) usarIss(local.itens.find(ehIss), local.fonte);
-  if (globo) { globo.cam.position.set(...posicaoInicial()); globo.seguir = true; }
+  if (globo && issRec) { globo.livre.position.set(...posicaoInicial()); globo.seguir = true; }
+  tique();
 
   const vivo = await carregarGrupo('stations', { aoVivo: true });
   if (vivo) usarIss(vivo.itens.find(ehIss), vivo.fonte);
   if (!issRec) { $('resposta').replaceChildren(no('p', { class: 'quando' }, 'Não consegui baixar a órbita'), no('p', {}, 'Verifique a internet e recarregue a página.')); return; }
   tique();
-  if (!globo) return;
   for (const g of GRUPOS) {
     const r = g.id === 'stations' ? vivo ?? local : await carregarGrupo(g.id).catch(() => null);
     if (!r) continue;
     const itens = semRepetir(r.itens).filter((s) => !ehIss(s)).map((s) => ({ ...s, nome: s.nome.replace('CSS (TIANHE)', 'Tiangong, a estação chinesa') }));
     contagem[g.tipo] += itens.length + (g.id === 'stations' ? 1 : 0);
     $(`n-${g.tipo}`).textContent = num.format(contagem[g.tipo]);
-    globo.adicionar(itens, g.tipo);
+    globo?.adicionar(itens, g.tipo);
   }
 }
 
-/** Abre com a Estação em primeiro plano, na posição real dela agora. */
+/** O capítulo ao vivo abre com a Estação em primeiro plano, na posição real dela agora. */
 function posicaoInicial() {
   const e = globo.estadoEci(issRec, Date.now()), o = olhar(issRec, Date.now(), { lat: 0, lon: 0 });
   const c = Math.cos(o.g), s = Math.sin(o.g), { x, y, z } = e.position;
@@ -364,8 +539,3 @@ function posicaoInicial() {
 }
 
 iniciar();
-new IntersectionObserver((es, ob) => {
-  if (!es[0].isIntersecting) return;
-  ob.disconnect();
-  import('./estacao.js').then((m) => m.montarEstacao($('modelo'))).catch((e) => { console.error(e); $('modelo').hidden = true; });
-}, { rootMargin: '600px' }).observe($('modelo'));

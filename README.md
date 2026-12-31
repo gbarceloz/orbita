@@ -1,6 +1,6 @@
 # Órbita
 
-Globo 3D com satélites reais em movimento. A pessoa informa a cidade e vê quando a Estação Espacial Internacional vai passar no céu dela.
+Uma cena 3D contínua, dirigida pelo scroll, com satélites reais em movimento. A pessoa informa a cidade e vê quando a Estação Espacial Internacional vai passar no céu dela.
 
 No ar em https://orbita-nine-orcin.vercel.app
 
@@ -28,11 +28,19 @@ As órbitas ficam guardadas no navegador por 6 horas, como o CelesTrak pede.
 
 - `src/passagens.js`: cálculo das passagens (SGP4, altura do Sol, sombra da Terra)
 - `src/dados.js`: fontes das órbitas
-- `src/globo.js`: globo 3D
+- `src/roteiro.js`: transforma a rolagem no progresso de cada capítulo e anima os textos
+- `src/palco.js`: a câmera; cada capítulo é uma tomada em `tomada()`, e entre dois capítulos elas se misturam
+- `src/globo.js`: Terra, atmosfera, estrelas e satélites
+- `src/holograma.js`: a Estação sólida, em raio-x e desmontada
+- `src/cenario.js`: Sol, janela da cúpula, esquema da sombra e nuvens
 - `src/ceu.js`: trajeto desenhado sobre o horizonte
-- `src/estacao.js`: modelo da Estação de perto
+- `src/som.js`: som ambiente, gerado na hora
 - `src/cidades.js`: busca de cidades
 - `src/main.js`: liga tudo à página
+
+## Desempenho
+
+Há um laço só, no ritmo da tela da pessoa (60, 120, 144 Hz). Todo movimento é calculado por tempo, não por quadro. Se a média passar de 19 ms por quadro, `Palco.vigiar` baixa a resolução da cena até voltar a 60 quadros por segundo. Celulares começam com mapas e malhas menores. Quem pede menos movimento no sistema vê os mesmos textos, parados.
 
 ## Créditos
 
