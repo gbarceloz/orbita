@@ -110,6 +110,7 @@ void main(){
   c+=vec3(1.,.8,.55)*pow(mira,420.)*dia*1.2;
   gl_FragColor=vec4(c*min(a,1.6),1.);
   #include <colorspace_fragment>
+  gl_FragColor=min(gl_FragColor,1.); // acima de 1, a mistura "1 - cor" ficaria negativa e tiraria o vermelho do Sol
 }`;
 const satVert = /* glsl */`
 attribute vec3 vel; attribute float t0; attribute float tipo;

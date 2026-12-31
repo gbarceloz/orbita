@@ -42,8 +42,9 @@ float h(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return 
 void main(){
   vec2 c=v-.5; vec4 f=texture2D(flu,v);
   vec2 desvio=-f.ba*vec2(.0021,.0036)*min(1.,forcaF*2.);                       // o ar em movimento entorta a luz
+  desvio/=1.+length(desvio)*70.;                                              // um puxão forte não pode trazer para o Sol a cor de outro lugar
   vec2 o=(v-onda.xy)*vec2(asp,1.); float d=length(o), a=d-onda.z; desvio+=normalize(o+1e-5)/vec2(asp,1.)*exp(-a*a*420.)*onda.w*.016; // anel do toque
-  vec2 p=v+desvio, k=c*dot(c,c)*aber+desvio*.35;
+  vec2 p=v+desvio, k=c*dot(c,c)*aber+desvio*.1;
   vec3 cor=vec3(texture2D(t,p+k).r,texture2D(t,p).g,texture2D(t,p-k).b);
   vec3 bl=texture2D(b,p).rgb; cor+=bl*brilho*(1.-min(cor,vec3(1.))*.55);
   cor+=texture2D(r,p).rgb*vec3(1.,.82,.62)*forcaR;

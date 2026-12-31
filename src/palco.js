@@ -371,7 +371,8 @@ export class Palco {
   soprar(dt, P, sol) {
     const n = this.nevoa, d = this.dedo; if (!motor.pronto || this.aquecendo) return;
     const rap = Math.min(3, Math.hypot(d.vx * this.asp, d.vy));
-    if (rap > 0.02) { const f = 60 * dt, frio = 0.5 + 0.5 * Math.sin(this.t * 0.7); n.soprar(d.x, d.y, d.vx * 1.5 * f, d.vy * 1.1 * f, 0.055, rap * 0.05 * f * (1 - frio * 0.75), rap * 0.062 * f * (0.3 + frio * 0.7)); }
+    const teto = Math.min(1, 3.5 / (Math.hypot(d.vx, d.vy) + 1e-3)); // movimentos muito rápidos não rasgam a imagem
+    if (rap > 0.02) { const f = 60 * dt, frio = 0.5 + 0.5 * Math.sin(this.t * 0.7); n.soprar(d.x, d.y, d.vx * teto * 1.5 * f, d.vy * teto * 1.1 * f, 0.055, rap * 0.05 * f * (1 - frio * 0.75), rap * 0.062 * f * (0.3 + frio * 0.7)); }
     if (sol > 0.05 && P.nev > 0.05) { const a = this.t * 1.9 + Math.sin(this.t * 3.1) * 2, f = 60 * dt * sol; n.soprar(this.sol.x * 0.5 + 0.5 + Math.cos(a) * 0.02, this.sol.y * 0.5 + 0.5 + Math.sin(a) * 0.03, Math.cos(a) * 0.32 * f, Math.sin(a) * 0.24 * f, 0.05, 0.016 * f, 0.003 * f); }
     if (Math.abs(this.vel) > 0.25) { const v = Math.max(-2.5, Math.min(2.5, this.vel)); n.soprar(Math.random(), Math.random(), 0, v * 0.5, 0.16, 0, Math.abs(v) * 0.006); }
     n.passo(dt, P.nev, !this.acab);
