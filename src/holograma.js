@@ -1,169 +1,53 @@
-// A Estação de perto: sólida, em raio-x e desmontada, conforme a pessoa rola a página.
+// A Estação de perto: sólida, em desenho técnico e montada peça por peça, conforme a pessoa rola a página.
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
-import { carregarEstacao } from './globo.js';
 import { criarCampo } from './campo.js';
+import { carregarPecas, tracar, materialSolido } from './pecas.js';
+import { criarEsquema } from './esquema.js';
+import { motor } from './motor.js';
 
-const pausa = () => new Promise((r) => setTimeout(r));
-
-/** Para onde vai cada peça quando a Estação se abre. c = centro da peça, em metros. */
-const DESTINO = {
-  ISS_modulos: (c) => [c.x * 0.2 + 3, -17 + c.y * 0.3, c.z * 0.3],
-  ISS_paineis: (c) => [Math.sign(c.x) * 13, 5, c.z * 0.4],
-  ISS_radiadores: (c) => [-15, 17, c.z * 0.32],
-  ISS_trelica: (c) => [0, 0, c.z * 0.4],
-};
-/** A que bloco cada peça pertence: asas, trechos da viga e módulos voam inteiros. */
-const passo = (v, n) => Math.round(v / n) * n;
-const BLOCO = {
-  ISS_modulos: (c) => ({ x: passo(c.x, 9), y: passo(c.y, 9), z: passo(c.z, 9) }),
-  ISS_paineis: (c) => ({ x: Math.sign(c.x) * 18, y: 5, z: Math.sign(c.z) * (Math.abs(c.z) > 42 ? 49 : 34) }),
-  ISS_radiadores: (c) => ({ x: c.x < -7 ? -16 : -4, y: 2, z: passo(c.z, 14) }),
-  ISS_trelica: (c) => ({ x: 0, y: 4.5, z: passo(c.z, 11) }),
-};
-const COR = { ISS_modulos: [1, 0.72, 0.5], ISS_paineis: [0.36, 0.5, 1], ISS_radiadores: [0.62, 0.86, 1], ISS_trelica: [0.8, 0.82, 1] };
-
-/** Separa a malha em peças soltas e grava em cada vértice o deslocamento da sua peça. */
-function separar(geo, destino, bloco) {
-  const pos = geo.attributes.position, ind = geo.index.array, n = pos.count;
-  const id = new Uint32Array(n), chaves = new Map();
-  for (let i = 0; i < n; i++) {
-    const k = (Math.round(pos.getX(i) * 100) + 8192) * 268435456 + (Math.round(pos.getY(i) * 100) + 8192) * 16384 + Math.round(pos.getZ(i) * 100) + 8192;
-    let j = chaves.get(k);
-    if (j === undefined) chaves.set(k, j = i);
-    id[i] = j;
-  }
-  const pai = Uint32Array.from({ length: n }, (_, i) => i);
-  const raiz = (a) => { while (pai[a] !== a) a = pai[a] = pai[pai[a]]; return a; };
-  for (let i = 0; i < ind.length; i += 3) {
-    const a = raiz(id[ind[i]]);
-    pai[raiz(id[ind[i + 1]])] = a; pai[raiz(id[ind[i + 2]])] = a;
-  }
-  const soma = new Map();
-  for (let i = 0; i < n; i++) {
-    const r = raiz(id[i]);
-    let s = soma.get(r);
-    if (!s) soma.set(r, s = { x: 0, y: 0, z: 0, n: 0 });
-    s.x += pos.getX(i); s.y += pos.getY(i); s.z += pos.getZ(i); s.n++;
-  }
-  for (const s of soma.values()) { const b = bloco({ x: s.x / s.n, y: s.y / s.n, z: s.z / s.n }); s.c = [b.x, b.y, b.z]; s.d = destino(b); }
-  const desl = new Float32Array(n * 3), eixo = new Float32Array(n * 3);
-  for (let i = 0; i < n; i++) { const s = soma.get(raiz(id[i])); desl.set(s.d, i * 3); eixo.set(s.c, i * 3); }
-  geo.setAttribute('eixo', new THREE.BufferAttribute(eixo, 3));
-  geo.setAttribute('desl', new THREE.BufferAttribute(desl, 3));
-
-  // arestas vivas: onde duas faces se encontram em ângulo
-  const visto = new Map(), linhas = [], A = new THREE.Vector3(), B = new THREE.Vector3(), C = new THREE.Vector3();
-  const por = (a, b) => { linhas.push(a, b); };
-  for (let i = 0; i < ind.length; i += 3) {
-    const t = [id[ind[i]], id[ind[i + 1]], id[ind[i + 2]]];
-    A.fromBufferAttribute(pos, t[0]); B.fromBufferAttribute(pos, t[1]).sub(A); C.fromBufferAttribute(pos, t[2]).sub(A);
-    const nor = B.cross(C).normalize().clone();
-    for (let e = 0; e < 3; e++) {
-      const a = t[e], b = t[(e + 1) % 3], k = a < b ? a * n + b : b * n + a, q = visto.get(k);
-      if (q === undefined) visto.set(k, { nor, a, b });
-      else if (q) { if (q.nor.dot(nor) < 0.86) por(a, b); visto.set(k, null); }
-    }
-  }
-  for (const q of visto.values()) if (q) por(q.a, q.b);
-  return { linhas, desl, eixo };
-}
-
-const COMUM = /* glsl */`
-attribute vec3 desl; attribute vec3 eixo; uniform float uExp; uniform vec4 uDedo; varying float vVoo;
-vec3 abrir(vec3 p){ // cada peça sai na sua hora, dando uma volta em torno de si no caminho
-  float hora=fract(dot(desl,vec3(.137,.371,.113))+dot(eixo,vec3(.021,.053,.017)));
-  float k=clamp(uExp*1.7-hora*.7,0.,1.); k=k*k*(3.-2.*k); vVoo=4.*k*(1.-k);
-  float a=vVoo*(hora-.5)*2.2, c=cos(a), s=sin(a); vec3 q=p-eixo; q=vec3(q.x*c-q.y*s,q.x*s+q.y*c,q.z);
-  vec3 r=eixo+q+desl*k+vec3(0.,1.,0.)*vVoo*(hora-.5)*9.;
-#ifndef SOMBRA
-  // as peças soltas fogem do cursor: cada bloco se afasta inteiro da linha do olhar
-  vec4 mc=modelViewMatrix*vec4(eixo+desl*k,1.); vec2 na=mc.xy/-mc.z-uDedo.xy; float d=length(na), f=exp(-d*d*uDedo.w)*uDedo.z*k;
-  vec3 foge=(vec4(normalize(na+1e-5),.35,0.)*modelViewMatrix).xyz; r+=normalize(foge)*f*15.; vVoo+=f*.22;
-#endif
-  return r; }`;
+// Como cada grupo se mostra na vitrine: [ponta que vem para a frente, face que fica para cima, quanto a ponta aponta para a câmera, quanto a face tomba para a câmera]
+const X = [1, 0, 0], Y = [0, 1, 0], Z = [0, 0, 1], mX = [-1, 0, 0], mY = [0, -1, 0], mZ = [0, 0, -1], asas = [X, Y, 0.12, 0.95], viga = [Z, Y, 0.5, 0.4], vigaP = [mZ, Y, 0.5, 0.4];
+const POSES = { padrao: [X, Y, 0.55, 0.45], zvezda: [mX, Y, 0.45, 0.5], z1: [X, Y, 0.55, 0.4], p6: vigaP, asas_p6: asas, canadarm: [X, Y, 0.1, 0.2], quest: [Z, Y, 0.5, 0.45], viga0: viga, viga1: viga, radiadores: [Z, Y, 0.3, 0.9], viga34p: vigaP, asas_p4: asas, viga5: viga, viga34: viga, asas_s4: asas, columbus: [Z, Y, 0.55, 0.45], kibo: [mZ, Y, 0.55, 0.4], viga6: viga, asas_s6: asas, kibo_ef: [mZ, Y, 0.45, 0.55],
+  poisk: [Y, X, 0.6, 0.4], tranquility: [mZ, mY, 0.4, 0.5], cupula: [mY, X, 0.8, 0.3], rassvet: [mY, X, 0.55, 0.4], leonardo: [X, Y, 0.55, 0.45], ams: [Z, Y, 0.35, 0.5], beam: [mX, Y, 0.55, 0.4], acoplagem: [X, Y, 0.6, 0.35], bishop: [mZ, Y, 0.65, 0.4], irosa: asas, nauka: [mY, X, 0.45, 0.6], prichal: [mY, X, 0.6, 0.4], naves: [X, Y, 0.3, 0.6] };
+const suave = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 export async function criarEstacaoDePerto(render, leve) {
-  const uni = { uVar: { value: -80 }, uExp: { value: 0 }, uT: { value: 0 }, uForca: { value: 1 }, uDedo: { value: new THREE.Vector4(0, 0, 0, 200) } };
-  const raiz = new THREE.Group();
-  const [corpo, luz] = await Promise.all([carregarEstacao(), fetch('./models/estacao-luz.bin').then((r) => (r.ok ? r.arrayBuffer() : null)).catch(() => null)]);
-  let lido = 0; // luz ambiente por vértice, medida em C++ (cpp/ferramentas/oclusao.cpp)
+  const uni = { uVar: { value: -200 }, uT: { value: 0 }, uPecas: { value: null } };
+  const raiz = new THREE.Group(), dados = await carregarPecas(), { geo, pecas, ordem } = dados;
+  const pm = new THREE.PMREMGenerator(render), amb = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+  const corpo = new THREE.Mesh(geo, materialSolido({ uni: { uVar: uni.uVar }, amb })); corpo.frustumCulled = false; corpo.castShadow = corpo.receiveShadow = !leve; raiz.add(corpo);
   const sombra = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide });
-  sombra.defines = { SOMBRA: 1 };
-  sombra.onBeforeCompile = (s) => { Object.assign(s.uniforms, uni); s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${COMUM}\nvarying float vZ0;`).replace('#include <begin_vertex>', 'vec3 transformed=abrir(position); vZ0=position.z;'); s.fragmentShader = s.fragmentShader.replace('void main() {', 'uniform float uVar; varying float vZ0;\nvoid main() { if(vZ0<uVar) discard;'); };
-  const pm = new THREE.PMREMGenerator(render);
-  const amb = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+  sombra.onBeforeCompile = (s) => { s.uniforms.uVar = uni.uVar; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vZ0;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvZ0=position.z;'); s.fragmentShader = s.fragmentShader.replace('void main() {', 'uniform float uVar; varying float vZ0;\nvoid main() { if(vZ0<uVar) discard;'); };
+  corpo.customDepthMaterial = sombra;
 
-  const matHolo = new THREE.ShaderMaterial({
-    uniforms: uni, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
-    vertexShader: /* glsl */`${COMUM}
-attribute vec3 cor; varying vec3 vN; varying vec3 vV; varying vec3 vC; varying float vZ; varying vec3 vP0;
-void main(){ vec4 mv=modelViewMatrix*vec4(abrir(position),1.); vN=normalMatrix*normal; vV=-mv.xyz; vC=cor; vZ=position.z; vP0=position; gl_Position=projectionMatrix*mv; }`,
-    fragmentShader: /* glsl */`
-uniform float uVar,uT,uForca; varying vec3 vN; varying vec3 vV; varying vec3 vC; varying float vZ; varying vec3 vP0;
-void main(){
-  if(vZ>uVar) discard;
-  float f=pow(1.-abs(dot(normalize(vN),normalize(vV))),1.7);
-  float linhas=.82+.18*sin(vP0.y*9.-uT*5.);
-  float frente=exp(-(uVar-vZ)*.35);
-  gl_FragColor=vec4(vC*(.035+f*.34)*linhas*uForca+vec3(1.,.78,.55)*frente*.8,1.);
-}` });
-  const matAresta = new THREE.ShaderMaterial({
-    uniforms: uni, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
-    vertexShader: /* glsl */`${COMUM}
-attribute vec3 cor; varying vec3 vC; varying float vZ; varying float vF;
-void main(){ vec4 mv=modelViewMatrix*vec4(abrir(position),1.); vC=cor; vZ=position.z; vF=position.x*.11+position.y*.07; gl_Position=projectionMatrix*mv; }`,
-    fragmentShader: /* glsl */`
-uniform float uVar,uT,uForca; varying vec3 vC; varying float vZ; varying float vF; varying float vVoo;
-void main(){ if(vZ>uVar) discard; float onda=pow(.5+.5*sin(vZ*.09+vF-uT*1.7),14.); float frente=exp(-(uVar-vZ)*.3);
-  gl_FragColor=vec4((vC*(.42+onda*.9+vVoo*1.1)+vec3(1.,.7,.4)*frente*1.6)*uForca,1.); }` });
-
-  const holo = new THREE.Group(), solidas = [];
-  for (const no of [...corpo.children]) {
-    const cor = COR[no.name], destino = DESTINO[no.name];
-    if (!destino) continue;
-    const malhas = no.isMesh ? [no] : [...no.children];
-    for (const m of malhas) {
-      const g = m.geometry, { linhas, desl, eixo } = separar(g, destino, BLOCO[no.name]), pos = g.attributes.position;
-      const pinta = (k) => { const c = new Float32Array(k * 3); for (let i = 0; i < k; i++) c.set(cor, i * 3); return new THREE.BufferAttribute(c, 3); };
-      g.setAttribute('cor', pinta(pos.count));
-      const temLuz = luz && lido + pos.count <= luz.byteLength;
-      g.setAttribute('luz', new THREE.BufferAttribute(temLuz ? new Uint8Array(luz, lido, pos.count) : new Uint8Array(pos.count).fill(255), 1, true)); lido += pos.count;
-      solidas.push(g);
-      const h = new THREE.Mesh(g, matHolo); h.frustumCulled = false;
-      const p = new Float32Array(linhas.length * 3), d = new Float32Array(linhas.length * 3), x = new Float32Array(linhas.length * 3);
-      linhas.forEach((v, i) => { p.set([pos.getX(v), pos.getY(v), pos.getZ(v)], i * 3); d.set([desl[v * 3], desl[v * 3 + 1], desl[v * 3 + 2]], i * 3); x.set([eixo[v * 3], eixo[v * 3 + 1], eixo[v * 3 + 2]], i * 3); });
-      const ga = new THREE.BufferGeometry();
-      ga.setAttribute('position', new THREE.BufferAttribute(p, 3)); ga.setAttribute('desl', new THREE.BufferAttribute(d, 3)); ga.setAttribute('eixo', new THREE.BufferAttribute(x, 3)); ga.setAttribute('cor', pinta(linhas.length));
-      const a = new THREE.LineSegments(ga, matAresta); a.frustumCulled = false;
-      holo.add(h, a);
-
-      const mat = m.material = m.material.clone();
-      mat.envMap = amb; mat.envMapIntensity = 0.42;
-      if (/radiador/.test(mat.name)) mat.color.multiplyScalar(0.7);
-      const celula = /celula/.test(mat.name); if (celula) mat.envMapIntensity = 1.5;
-      m.castShadow = m.receiveShadow = !leve; m.customDepthMaterial = sombra;
-      mat.onBeforeCompile = (s) => {
-        Object.assign(s.uniforms, uni);
-        s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${COMUM}\nattribute float luz; varying float vZ0,vLuz; varying vec3 vO;`)
-          .replace('#include <begin_vertex>', 'vec3 transformed=abrir(position); vZ0=position.z; vLuz=mix(luz,1.,uExp*.6); vO=position;');
-        s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform float uVar; varying float vZ0,vLuz; varying vec3 vO;')
-          .replace('#include <aomap_fragment>', 'float amb=vLuz*vLuz*1.25; reflectedLight.indirectDiffuse*=amb; reflectedLight.indirectSpecular*=amb; reflectedLight.directDiffuse*=.55+.45*vLuz;')
-          .replace('#include <clipping_planes_fragment>', '#include <clipping_planes_fragment>\nif(vZ0<uVar) discard;')
-          .replace('#include <color_fragment>', celula ? `#include <color_fragment>
-{ vec2 g=vO.xz/vec2(1.05,.52), w=fwidth(g), l=abs(fract(g)-.5); float some=1.-smoothstep(.25,.7,max(w.x,w.y)); // malha das células solares
-  vec2 q=smoothstep(.5-w*1.4-.035,.5-w*.2-.015,l); float fio=max(q.x,q.y)*some; vec2 id=floor(g+.5); float tom=fract(sin(dot(id,vec2(12.9,78.2)))*43758.5);
-  diffuseColor.rgb*=.8+tom*.55*some; diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.42,.36,.3),fio*.55); }` : `#include <color_fragment>
-{ vec3 g=vO/vec3(2.2,1.6,2.2), w=fwidth(g); float t=fract(sin(dot(floor(g),vec3(12.9,78.2,37.7)))*43758.5); diffuseColor.rgb*=mix(1.,.9+t*.16,1.-smoothstep(.2,.8,max(w.x,max(w.y,w.z)))); }`)
-          .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=vec3(1.,.62,.34)*exp(-(vZ0-uVar)*.7)*3.;');
-      };
-      m.frustumCulled = false;
-      await pausa();
-    }
+  // ---------- montagem: de onde cada peça vem e quando chega (o movimento é feito em C++, cpp/montagem.cpp)
+  const np = pecas.length, nomes = new Map(pecas.map((p, i) => [p.n, i])), poses = new Float32Array(np * 16), tex = new THREE.DataTexture(poses, 4, np, THREE.RGBAFormat, THREE.FloatType); uni.uPecas.value = tex;
+  const grupos = ordem.map((g, i) => { const l = pecas.filter((p) => p.grupo === i), min = [0, 1, 2].map((e) => Math.min(...l.map((p) => p.min[e]))), max = [0, 1, 2].map((e) => Math.max(...l.map((p) => p.max[e]))); return { id: g, pecas: l, min, max, centro: min.map((a, e) => (a + max[e]) / 2), raio: Math.hypot(...max.map((a, e) => a - min[e])) / 2 }; });
+  const ultimo = grupos.length - 2; // o último grupo é o foguete
+  let ac = null; grupos.forEach((g, i) => { if (i > ultimo) return; ac = ac ? { min: ac.min.map((a, e) => Math.min(a, g.min[e])), max: ac.max.map((a, e) => Math.max(a, g.max[e])) } : { min: [...g.min], max: [...g.max] }; g.ate = { min: [...ac.min], max: [...ac.max] }; });
+  const M = motor.pronto ? motor.f(motor.c.mon_pecas(), 128 * 16) : null, S = motor.pronto ? motor.f(motor.c.mon_saida(), 128 * 16) : null;
+  const Z = motor.pronto ? motor.f(motor.c.mon_vitrines(), 128 * 16) : null, vitr = [0, 0, 0], eixo = [0, 1, 0], mA = new THREE.Matrix4(), mB = new THREE.Matrix4(), qV = new THREE.Quaternion(), qI = new THREE.Quaternion(), e1 = new THREE.Vector3(), e2 = new THREE.Vector3(), e3 = new THREE.Vector3(), iR = new THREE.Matrix4(), vV = new THREE.Vector3();
+  // na vitrine, partes que ficam longe umas das outras são aproximadas até quase se tocarem
+  for (const b of grupos) {
+    const n = b.pecas, meio = (p) => p.max.map((a, e) => (a - p.min[e]) / 2); for (const p of n) p.junto = [...p.centro];
+    for (let e = 0; e < 3; e++) { let fim = null, anda = 0; for (const p of [...n].sort((x, y) => x.min[e] - y.min[e])) { const vao = Math.min(1.6, p.raio * 0.25); if (fim !== null && p.min[e] - fim > vao) anda += p.min[e] - fim - vao; fim = Math.max(fim ?? -1e9, p.max[e]); p.junto[e] -= anda; } }
+    const min = [0, 1, 2].map((e) => Math.min(...n.map((p) => p.junto[e] - meio(p)[e]))), max = [0, 1, 2].map((e) => Math.max(...n.map((p) => p.junto[e] + meio(p)[e]))); n.forEach((p) => { p.junto = p.junto.map((q, e) => q - (min[e] + max[e]) / 2); });
+    b.meia = max.map((q, e) => (q - min[e]) / 2); b.raioV = Math.hypot(...b.meia); b.mostra = POSES[b.id] ?? POSES.padrao;
   }
-  raiz.add(corpo, holo);
+  if (M) pecas.forEach((p, i) => {
+    const g = grupos[p.grupo], a = p.grupo ? grupos[Math.min(p.grupo - 1, ultimo)].ate : null, meio = a ? a.min.map((q, e) => (q + a.max[e]) / 2) : [0, 0, 0], d = p.centro.map((q, e) => q - meio[e]); d[1] += 6; const L = Math.hypot(...d) || 1, longe = 42 + p.raio * 1.3, j = g.pecas.indexOf(p), n = g.pecas.length;
+    M.set([...p.centro, p.raio, ...d.map((q) => (q / L) * longe), p.grupo % 2 ? -1 : 1, p.grupo ? p.grupo - 0.1 + (n > 1 ? (j / n) * 0.06 : 0) : -9, n > 1 ? 1.04 : 1.08, p.grupo, 0, ...p.junto, 0], i * 16);
+  });
+  // a viga P6 ficou anos em pé, em cima da Base Z1, e só em 2007 foi levada para a ponta: aqui também
+  const p6 = { muda: ordem.indexOf('harmony'), q0: new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 0, 1), new THREE.Vector3(-1, 0, 0), new THREE.Vector3(0, -1, 0))), de: new THREE.Vector3(0, 5, -37.5), para: new THREE.Vector3(-7, 5.2, 0), m: new THREE.Matrix4(), k: 1, min: [-9, 5, -36], max: [-5, 19, 36] };
+  const ehP6 = (g) => g === 'p6' || g === 'asas_p6', vQ = new THREE.Quaternion(), vP = new THREE.Vector3(), vM = new THREE.Matrix4(), vN = new THREE.Matrix4(), UM = new THREE.Vector3(1, 1, 1);
+  const lugarP6 = (T) => { const k = p6.k = suave(p6.muda + 0.02, p6.muda + 0.5, T); vQ.identity().slerp(p6.q0, 1 - k); vP.copy(p6.para).lerp(p6.de, k); vP.y += Math.sin(Math.PI * k) * 26; p6.m.compose(vP, vQ, UM).multiply(vN.makeTranslation(-p6.de.x, -p6.de.y, -p6.de.z)); };
+  const canto = (b, e, c, lado) => { const v = lado ? b.max[e] : b.min[e]; return ehP6(b.id) ? (lado ? p6.max[e] : p6.min[e]) * (1 - p6.k) + v * p6.k : v; };
+  const linhas = tracar(dados), esquema = M ? criarEsquema(render, { geo, linhas }, uni, leve) : null;
+  if (esquema) raiz.add(esquema.grupo);
 
-  const campo = criarCampo(solidas);
+  const campo = criarCampo([geo]);
   raiz.add(campo.grupo);
 
   // cargueiro: chega devagar e atraca na ponta dos módulos
@@ -174,16 +58,90 @@ void main(){ if(vZ>uVar) discard; float onda=pow(.5+.5*sin(vZ*.09+vF-uT*1.7),14.
   const jatos = new THREE.Mesh(new THREE.ConeGeometry(1.5, 7, 20, 1, true).rotateZ(Math.PI / 2).translate(-5.6, 0, 0), new THREE.ShaderMaterial({ uniforms: { uJ: { value: 0 } }, transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending,
     vertexShader: 'varying float d; void main(){ d=uv.y; gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.); }', fragmentShader: 'uniform float uJ; varying float d; void main(){ gl_FragColor=vec4(vec3(.7,.82,1.)*pow(1.-d,2.)*uJ,1.); }' }));
   nave.add(jatos); nave.scale.setScalar(1.5); nave.visible = false; raiz.add(nave);
-  const doca = new THREE.Vector3(24.6, 0, 0);
+  const doca = new THREE.Vector3(18, 0, 0);
 
   return {
-    raiz, corpo, holo, uni, campo, solidas,
-    /** varredura 0 = sólida, 1 = raio-x; aberta 0..1; gramado 0..1; altura sobre o campo em metros; chega 0..1 */
-    estado({ varredura, aberta, gramado, altura, chega }, dt, t) {
-      uni.uVar.value = varredura <= 0 ? -200 : varredura >= 1 ? 200 : -62 + varredura * 124;
-      uni.uExp.value = aberta; uni.uT.value = t;
-      corpo.visible = varredura < 1; holo.visible = varredura > 0;
+    raiz, corpo, uni, campo, esquema, grupos, ultimo, solidas: [geo], olhar: { o: [0, 0, 500], d: [0, 0, -1], f: 0 },
+    /** Cantos que a câmera deve enquadrar. m: 0 = Estação inteira, 1 = só o que já chegou até T; w: quanto fechar na peça `g`. */
+    pontosDaCaixa(m, T, foguete, w, g) {
+      lugarP6(m > 0 ? T + (1 - m) * 99 : 99);
+      const s = this.cantos ??= new Float32Array((ultimo + 1) * 24), alvo = grupos[g], f = m * (1 - suave(0.62, 1, foguete)) * (T < 0.01 ? 1 : 0); let q = 0, ax = grupos[0].centro;
+      for (let i = 0; i <= ultimo; i++) {
+        const b = grupos[i], k = i ? 1 - m * (1 - suave(0, 0.85, T - i + 0.15)) : 1;
+        for (let c = 0; c < 8; c++) for (let e = 0; e < 3; e++) {
+          let v = canto(b, e, c, (c >> e) & 1); v = ax[e] + (v - ax[e]) * k;
+          if (f > 0) { const r = (c >> e) & 1 ? [-6, 8, 8][e] : [-36, -8, -8][e]; v += (r - v) * f; }
+          s[q++] = v + (((c >> e) & 1 ? alvo.max[e] : alvo.min[e]) - v) * w;
+        }
+      }
+      return s;
+    },
+    /** Centro do grupo agora, já no lugar em que as peças estão. */
+    onde(g, out) {
+      const b = grupos[g]; out.x = out.y = out.z = 0;
+      for (const p of b.pecas) { const m = pecas.indexOf(p) * 16, c = p.centro, vivo = poses[m + 12] > 0.002; out.x += vivo ? poses[m] * c[0] + poses[m + 1] * c[1] + poses[m + 2] * c[2] + poses[m + 3] : c[0]; out.y += vivo ? poses[m + 4] * c[0] + poses[m + 5] * c[1] + poses[m + 6] * c[2] + poses[m + 7] : c[1]; out.z += vivo ? poses[m + 8] * c[0] + poses[m + 9] * c[1] + poses[m + 10] * c[2] + poses[m + 11] : c[2]; }
+      const n = b.pecas.length; out.x /= n; out.y /= n; out.z /= n; return out;
+    },
+    /** Um ponto do espaço da peça `n`, levado para onde ela está agora. */
+    ponto(n, x, y, z, out) {
+      const i = nomes.get(n), p = pecas[i], G = p.giro, m = i * 16, a = p.de[0] + G[0] * x + G[3] * y + G[6] * z, b = p.de[1] + G[1] * x + G[4] * y + G[7] * z, c = p.de[2] + G[2] * x + G[5] * y + G[8] * z;
+      out.x = poses[m] * a + poses[m + 1] * b + poses[m + 2] * c + poses[m + 3]; out.y = poses[m + 4] * a + poses[m + 5] * b + poses[m + 6] * c + poses[m + 7]; out.z = poses[m + 8] * a + poses[m + 9] * b + poses[m + 10] * c + poses[m + 11]; return out;
+    },
+    tocada(o, d) {
+      let melhor = null, nota = 1e9;
+      pecas.forEach((p, i) => {
+        if (p.grupo > ultimo || poses[i * 16 + 12] < 0.9) return; let a = -1e9, b = 1e9;
+        for (let e = 0; e < 3; e++) { const alto = ehP6(p.g) && p6.k < 0.5, t1 = ((alto ? p6.min[e] : p.min[e]) - 0.3 - o[e]) / d[e], t2 = ((alto ? p6.max[e] : p.max[e]) + 0.3 - o[e]) / d[e]; a = Math.max(a, Math.min(t1, t2)); b = Math.min(b, Math.max(t1, t2)); }
+        if (a > b || b < 0) return; const n = a + p.raio * 1.5; if (n < nota) { nota = n; melhor = p.grupo; } // peças pequenas têm preferência
+      });
+      return melhor;
+    },
+    /** varredura 0 = sólida, 1 = desenho; T = quantas peças já chegaram; gramado e chega 0..1; altura em metros */
+    estado({ varredura: vr, T, foguete, tracado, tracos, grade, guias, fundo, foco, gramado, altura, chega }, dt, t) {
+      const varredura = esquema ? vr : 0;
+      uni.uVar.value = varredura <= 0 ? -200 : varredura >= 1 ? 200 : -62 + varredura * 124; uni.uT.value = t % 1000;
+      corpo.visible = varredura < 1 || !esquema;
       campo.atualizar(gramado, altura, dt, t);
+      if (esquema) {
+        const U = esquema.U, ativo = varredura > 0; esquema.grupo.visible = ativo || grade > 0; for (const q of esquema.telas) q.visible = false;
+        U.uForca.value = ativo ? 1 : 0; U.uDes.value = tracado; U.uTracos.value = ativo ? tracos : 0; U.uFundo.value = fundo; U.uGrade.value = grade; U.uGuias.value = guias; U.uFoco.value = foco; U.uChega.value = tracado < 1 ? -9 + tracado * 9 : T;
+        if (ativo) {
+          const { o, d, f, v, cima, lado, tan, larg, perto, longe } = this.olhar;
+          // vitrine: um ponto entre a câmera e a Estação em que a peça cabe folgada no espaço livre da tela
+          lugarP6(T);
+          const expor = (g, puxa, volta, recua) => {
+            const b = grupos[g];
+            // pose: a ponta escolhida vira para a direita e para a câmera, com a face escolhida para cima
+            const [ponta, face, frente, tomba] = b.mostra; e1.fromArray(lado).multiplyScalar(Math.sqrt(1 - frente * frente)).addScaledVector(e3.fromArray(v), -frente).addScaledVector(e2.fromArray(cima), 0.16).normalize();
+            e2.fromArray(cima).multiplyScalar(Math.cos(tomba)).addScaledVector(e3, -Math.sin(tomba)); e2.addScaledVector(e1, -e2.dot(e1)).normalize(); mA.makeBasis(e1, e2, e3.crossVectors(e1, e2)); e1.fromArray(ponta); e2.fromArray(face); mB.makeBasis(e1, e2, e3.crossVectors(e1, e2)).transpose(); qV.setFromRotationMatrix(mA.multiply(mB)); if (volta) qV.premultiply(qI.setFromAxisAngle(e1.fromArray(cima), volta));
+            // distância em que ela cabe: largura e altura da caixa já virada
+            const caixa = (w) => { e1.fromArray(w).applyQuaternion(qI.copy(qV).invert()); return Math.abs(e1.x) * b.meia[0] + Math.abs(e1.y) * b.meia[1] + Math.abs(e1.z) * b.meia[2]; };
+            const quer = Math.max(caixa(lado) / (larg * 0.86), caixa(cima) / (tan * 0.86)) + caixa(v) * 0.55, D = Math.min(longe * 0.8, Math.max(perto * 1.4 + b.raioV * 0.2, quer));
+            for (let e = 0; e < 3; e++) { vitr[e] = o[e] + v[e] * D; eixo[e] = cima[e]; }
+            if (ehP6(b.id) && p6.k < 1) { qV.premultiply(qI.setFromRotationMatrix(p6.m).invert()); iR.copy(p6.m).invert(); vV.fromArray(vitr).applyMatrix4(iR).toArray(vitr); vV.fromArray(eixo).transformDirection(iR).toArray(eixo); }
+            if (recua > 0) for (let e = 0; e < 3; e++) vitr[e] += (b.centro[e] - vitr[e]) * recua;
+            Z.set([...b.centro, puxa, ...vitr, D / quer, ...eixo, 1, qV.x, qV.y, qV.z, qV.w], g * 16);
+          };
+          const at = Math.floor(T), { g: gi, w: wi, volta } = this.olhar.inspecao ?? { g: -1, w: 0, volta: 0 };
+          if (v) for (let g = Math.max(1, at - 1); g <= Math.min(ultimo, at + 1); g++) if (g !== gi || wi < 0.001) expor(g, 0, 0, suave(0, 0.6, wi));
+          if (v && gi >= 0 && T > gi + 0.98) { expor(gi, wi, volta, 0); this.olhar.antes = gi; }
+          motor.c.mon_passo(np, dt, T, 0, ...o, ...d, f, 9); poses.set(S.subarray(0, np * 16));
+          // o foguete traz a primeira peça: sobe, larga o estágio e abre a coifa
+          const sobe = 1 - suave(0, 0.42, foguete) , larga = suave(0.45, 0.8, foguete), abre = suave(0.55, 0.95, foguete), forca = suave(0, 0.12, foguete) * (1 - suave(0.8, 1, foguete)), voo = -150 * sobe * sobe + Math.sin(t * 13) * 0.05 * (1 - sobe) * forca;
+          const naV = T - Math.floor(T + 0.1); U.uVitrine.value = T >= 0.9 && T < ultimo + 1 ? suave(-0.1, 0.02, naV) * (1 - suave(0.44, 0.68, naV)) : 0; U.uVitrine.value = Math.max(U.uVitrine.value, wi);
+          U.uRisco.value = forca * (1 - suave(0.5, 0.9, foguete));
+          pecas.forEach((p, i) => {
+            const m = i * 16;
+            if (ehP6(p.g) && p6.k < 1) { const q = poses; vM.set(q[m], q[m + 1], q[m + 2], q[m + 3], q[m + 4], q[m + 5], q[m + 6], q[m + 7], q[m + 8], q[m + 9], q[m + 10], q[m + 11], 0, 0, 0, 1).premultiply(p6.m); const r = vM.elements; for (let l = 0; l < 3; l++) for (let c = 0; c < 4; c++) q[m + l * 4 + c] = r[c * 4 + l]; }
+            if (p.grupo === 0) { poses[m + 3] += voo; poses[m + 12] *= T >= 1 ? 1 : suave(0.02, 0.1, foguete); poses[m + 13] = Math.max(poses[m + 13] * 0.2, Math.exp(-Math.max(0, foguete - 0.7) * 9) * suave(0.6, 0.7, foguete)); }
+            if (p.n === 'zarya_asas') { const k = 0.08 + 0.92 * suave(0.8, 1, foguete); for (let e = 8; e < 12; e++) poses[m + e] *= k; poses[m + 12] *= suave(0.74, 0.82, foguete); }
+            if (p.g !== 'foguete') return;
+            const lado = p.n === 'coifa_a' ? 1 : p.n === 'coifa_b' ? -1 : 0, a = lado * abre * 0.55, c = Math.cos(a), s = Math.sin(a), px = -28.3; // dobradiça na base
+            poses.set([c, 0, s, px - c * px + voo - (lado ? abre * 6 : larga * 70), 0, 1, 0, 0, -s, 0, c, s * px + lado * abre * 9, -Math.max(0.0001, forca), 0, 0, p.grupo], m);
+          });
+          tex.needsUpdate = true;
+        }
+      }
       nave.visible = chega > 0.01;
       if (nave.visible) {
         const k = 1 - (1 - Math.min(1, chega)) ** 2, falta = 1 - k;

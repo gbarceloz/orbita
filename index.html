@@ -8,7 +8,7 @@
 <meta name="description" content="Informe sua cidade e veja o dia, a hora e a direção em que a Estação Espacial Internacional vai cruzar o seu céu.">
 <meta name="theme-color" content="#03040b">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23223266'/%3E%3Cpath d='M3 25C8 8 22 5 29 9' fill='none' stroke='%23ffb98a' stroke-width='2.6' stroke-linecap='round'/%3E%3Ccircle cx='21' cy='8.6' r='3.6' fill='%23fff4df'/%3E%3C/svg%3E">
-<link rel="preload" as="fetch" href="./models/estacao.glb" crossorigin>
+<link rel="preload" as="fetch" href="./models/estacao.orb" crossorigin>
 <link rel="stylesheet" href="./src/style.css">
 </head>
 <body>
@@ -108,27 +108,29 @@
   </div>
 </section>
 
-<section class="cena raiox" data-cena="raiox" id="estacao" aria-labelledby="t-estacao">
+<section class="cena raiox" data-cena="raiox" data-lento=".4,.87,2.11" id="estacao" aria-labelledby="t-estacao">
   <div class="tela">
-    <div class="passo esq" data-de=".02" data-ate=".34">
+    <div class="passo esq" data-de=".015" data-ate=".205">
       <h2 id="t-estacao" class="grande" data-palavras>Maior que um campo de futebol</h2>
       <p>São 109&nbsp;m por 73&nbsp;m. O campo embaixo dela tem 105&nbsp;m por 68&nbsp;m, e os jogadores têm 1,80&nbsp;m.</p>
       <p class="dica">Arraste para girar. Toque no campo para chutar a bola.</p>
       <p class="placar" id="placar" aria-live="polite"></p>
     </div>
-    <div class="passo esq" data-de=".44" data-ate=".84">
+    <div class="passo esq" data-de=".27" data-ate=".372">
       <h2 class="grande" data-palavras>Montada peça por peça, no espaço</h2>
-      <p>Nenhum foguete levaria tudo de uma vez. Cada parte subiu separada e foi encaixada lá em cima.</p>
+      <p>Nenhum foguete levaria tudo de uma vez. A primeira parte subiu sozinha, em novembro de 1998.</p>
+    </div>
+    <div class="passo esq ficha" id="ficha" data-de=".387" data-ate=".872">
+      <p class="numero" id="f-ano">1998</p>
+      <h2 id="f-nome">Zarya</h2>
+      <p id="f-texto"></p>
+      <p class="quantas"><span id="f-conta">1 de 36</span><i aria-hidden="true"></i></p>
+      <p class="dica">Toque numa peça já montada para ver de perto.</p>
     </div>
     <svg class="cotas" id="cotas" aria-hidden="true"><g><line/><line/><line/></g><g><line/><line/><line/></g><g class="v"><line/><line/><line/></g><g class="v"><line/><line/><line/></g></svg>
     <div class="medidas" id="medidas" aria-hidden="true"><b></b><b></b><b class="v"></b><b class="v"></b></div>
-    <div class="etiquetas" id="etiquetas">
-      <div data-p="16,15,66"><b>Asas solares</b> oito, viram sozinhas para o Sol</div>
-      <div data-p="0,6,-38"><b>Viga</b> 94 m, segura tudo</div>
-      <div data-p="-30,18,30"><b>Radiadores</b> jogam o calor para fora</div>
-      <div data-p="20,-19,0"><b>Módulos</b> 388 m³ para viver e trabalhar</div>
-    </div>
-    <div class="passo esq" data-de=".9" data-ate="1.2">
+    <div class="etiquetas" id="etiquetas" aria-hidden="true"><div></div><div></div><div></div></div>
+    <div class="passo esq" data-de=".915" data-ate="1.2">
       <h2 class="grande" data-palavras>E dá para ver a olho nu</h2>
       <p>Mesmo a mais de 400&nbsp;km de altura. Naves de carga chegam várias vezes por ano, e às vezes dá para ver as duas juntas.</p>
     </div>

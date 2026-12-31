@@ -31,7 +31,11 @@ As órbitas ficam guardadas no navegador por 6 horas, como o CelesTrak pede.
 - `src/roteiro.js`: transforma a rolagem no progresso de cada capítulo e anima os textos
 - `src/palco.js`: a câmera; cada capítulo é uma tomada em `tomada()`, e entre dois capítulos elas se misturam
 - `src/globo.js`: Terra, atmosfera, estrelas e satélites
-- `src/holograma.js`: a Estação sólida, em raio-x e desmontada
+- `src/holograma.js`: a Estação sólida, o foguete, a vitrine e a montagem em 36 chegadas
+- `src/esquema.js`: o desenho técnico (azul aceso, contornos, traços, chão quadriculado)
+- `src/pecas.js`, `src/formato.js`: abrem `public/models/estacao.orb` e juntam as peças
+- `src/fichas.js`, `src/detalhes.js`: ano, medida e texto de cada peça, e o que é apontado nela
+- `blender/`: o modelo da Estação, peça por peça, em Python para o Blender
 - `src/campo.js`: o campo de futebol em escala, com o jogo e a sombra da Estação
 - `src/efeitos.js`: trajeto de 24 horas, auroras, estrelas cadentes e poeira
 - `src/cenario.js`: Sol, janela da cúpula, esquema da sombra e nuvens
@@ -42,9 +46,19 @@ As órbitas ficam guardadas no navegador por 6 horas, como o CelesTrak pede.
 - `src/cidades.js`: busca de cidades
 - `src/main.js`: liga tudo à página
 
+## O modelo da Estação
+
+Só é preciso refazer quando `blender/` mudar:
+
+```sh
+pip install bpy
+python3 blender/estacao.py --blend   # grava as malhas e blender/estacao.blend
+node scripts/luz-da-estacao.mjs      # calcula a luz em C++ e grava public/models/estacao.orb
+```
+
 ## As camadas em C++
 
-A pasta `cpp/` vira `public/motor.wasm` (WebAssembly com SIMD, 21 KB). `src/motor.js` faz a ponte; a página, o C++ e a placa de vídeo leem a mesma memória. Se o navegador não aceitar o módulo, `motor.pronto` fica falso e o site segue só com JavaScript.
+A pasta `cpp/` vira `public/motor.wasm` (WebAssembly com SIMD, 27 KB). `src/motor.js` faz a ponte; a página, o C++ e a placa de vídeo leem a mesma memória. Se o navegador não aceitar o módulo, `motor.pronto` fica falso e o site segue só com JavaScript.
 
 | Arquivo | O que calcula |
 | --- | --- |
@@ -53,6 +67,8 @@ A pasta `cpp/` vira `public/motor.wasm` (WebAssembly com SIMD, 21 KB). `src/moto
 | `fluido.cpp` | a névoa mexida pelo cursor, pelo Sol e pela rolagem |
 | `poeira.cpp` | os grãos do letreiro final |
 | `corpos.cpp` | a bola e os confetes |
+| `tracos.cpp` | acha as quinas do modelo e emenda em traços, para o desenho se fazer ao longo da linha |
+| `montagem.cpp` | leva cada peça da vitrine ao encaixe e desvia do cursor |
 | `ferramentas/oclusao.cpp` | roda fora do navegador: mede a luz ambiente em cada vértice da Estação (`node scripts/luz-da-estacao.mjs`) |
 
 O `.wasm` pronto fica no repositório, porque a hospedagem não tem compilador. Depois de mudar um `.cpp`:

@@ -18,7 +18,7 @@ const rampa = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t 
 const janela = (a, b, c, d, x) => rampa(a, b, x) * (1 - rampa(c, d, x));
 
 const NUM = ['r', 'fov', 'ox', 'oy', 'escuro', 'azul', 'pontos', 'onda', 'tam', 'sol', 'perto', 'marca', 's0', 's1', 's2', 's3', 's4',
-  'ax', 'ay', 'aesc', 'arx', 'ary', 'arz', 'avis', 'varre', 'abre', 'grama', 'altura', 'chega', 'cabe', 'chave', 'trilha', 'tf', 'aurora', 'cadente', 'rastro', 'cz', 'cvis', 'sombra', 'sf', 'nuvem', 'nfim', 'cidade', 'nev', 'rede', 'abert', 'vira', 'olha'];
+  'ax', 'ay', 'aesc', 'arx', 'ary', 'arz', 'avis', 'varre', 'mont', 'mT', 'fog', 'traca', 'tracos', 'grade', 'guias', 'fundo', 'grama', 'altura', 'chega', 'cabe', 'chave', 'trilha', 'tf', 'aurora', 'cadente', 'rastro', 'cz', 'cvis', 'sombra', 'sf', 'nuvem', 'nfim', 'cidade', 'nev', 'rede', 'abert', 'vira', 'olha'];
 const nova = () => ({ ...Object.fromEntries(NUM.map((k) => [k, 0])), r: 3, fov: 38, tam: 1, sol: 1, onda: 1, s0: 1, s1: 1, s2: 1, s3: 1, s4: 1, chave: 1, cz: 0.2, d: V().set(0, 0, 1), f: V().set(0, 0, -1), u: V().set(0, 1, 0) });
 const zerar = (o) => { for (const k of NUM) o[k] = 0; o.r = 3; o.fov = 38; o.tam = o.sol = o.onda = o.s0 = o.s1 = o.s2 = o.s3 = o.s4 = o.chave = 1; o.cz = 0.2; return o; };
 
@@ -49,7 +49,7 @@ export class Palco {
     render.shadowMap.enabled = !leve; render.shadowMap.autoUpdate = false; // sombra dos painéis sobre os módulos: só quando a Estação aparece
     if (!leve) { this.chave.castShadow = true; this.chave.shadow.mapSize.set(2048, 2048); this.chave.shadow.bias = -0.0006; this.chave.shadow.radius = 2.2; }
     this.suporte = new THREE.Group(); this.cam.add(this.suporte);
-    this.perto = criarEstacaoDePerto(render, leve).then((p) => { this.nave = p; this.suporte.add(p.raiz); opcoes.aoCarregar?.(); });
+    this.perto = criarEstacaoDePerto(render, leve).then((p) => { this.nave = p; this.suporte.add(p.raiz); if (p.esquema) this.cena.add(...p.esquema.telas); opcoes.aoCarregar?.(); });
 
     this.A = nova(); this.B = nova(); this.P = nova();
     this.v = Array.from({ length: 12 }, V);
@@ -106,7 +106,7 @@ export class Palco {
     const r = this.render;
     this.aquecendo = true;
     r.setPixelRatio(1); r.setSize(96, 96, false); this.acab?.medir(96, 96);
-    for (const [id, p] of [['inicio', 0], ['enxame', 0.3], ['enxame', 0.95], ['janela', 0.3], ['trilha', 0.6], ['raiox', 0.2], ['raiox', 0.45], ['raiox', 0.7], ['raiox', 0.93], ['sombra', 0.5], ['mergulho', 0.7], ['noites', 0], ['aovivo', 0], ['fim', 0.5]]) {
+    for (const [id, p] of [['inicio', 0], ['enxame', 0.3], ['enxame', 0.95], ['janela', 0.3], ['trilha', 0.6], ['raiox', 0.12], ['raiox', 0.25], ['raiox', 0.34], ['raiox', 0.6], ['raiox', 0.97], ['sombra', 0.5], ['mergulho', 0.7], ['noites', 0], ['aovivo', 0], ['fim', 0.5]]) {
       if (id === 'fim' && this.letreiro.ativo) this.letra = { perto: true, p: 0, caixa: { x: 0, y: 0, l: Math.min(this.asp * 1.72, 3.5) } };
       this.quadro(0.0001, { de: id, para: null, k: 0, pDe: p, pPara: 0 });
       await new Promise((ok) => setTimeout(ok));
@@ -193,13 +193,14 @@ export class Palco {
       case 'raiox': {
         this.rasante(o, 74, 1.55, 24, retrato ? -30 : -33);
         o.fov = 36; o.escuro = 0.25; o.azul = 0.5; o.perto = 0.6; o.s0 = o.s1 = o.s2 = o.s3 = o.s4 = 0; o.sol = 0; o.chave = 3.4; o.cadente = 1;
-        // 1) desce até quase tocar o campo  2) raio-x e peças  3) remonta e recebe um cargueiro
-        const campo = 1 - rampa(0.33, 0.41, p), desce = rampa(0.08, 0.27, p);
-        o.avis = 1; o.cabe = 1; o.aesc = 1; o.nev = 0.3;
-        o.grama = rampa(-0.02, 0.1, p) * campo; o.altura = lerp(54, 15, desce) + (1 - campo) * 60;
-        o.varre = janela(0.4, 0.5, 0.86, 0.94, p); o.abre = janela(0.5, 0.63, 0.72, 0.87, p); o.chega = clamp((p - 0.83) / 0.165, 0, 1);
-        o.arx = lerp(lerp(0.42, 0.74, desce), 0.5, 1 - campo); o.arz = 0;
-        o.ary = 0.72 + rampa(0.02, 0.3, p) * 0.36 + rampa(0.4, 0.64, p) * 0.3 + rampa(0.72, 1, p) * 0.95;
+        // 1) desce até quase tocar o campo  2) vira desenho  3) o foguete traz a primeira peça e as outras chegam, na ordem real  4) volta a ser sólida
+        const campo = 1 - rampa(0.185, 0.225, p), desce = rampa(0.045, 0.15, p), reto = (a, b) => clamp((p - a) / (b - a), 0, 1);
+        o.avis = 1; o.cabe = 1; o.aesc = 1;
+        o.grama = rampa(-0.02, 0.06, p) * campo; o.altura = lerp(54, 15, desce) + (1 - campo) * 60;
+        o.varre = janela(0.21, 0.285, 0.895, 0.945, p); o.fundo = janela(0.215, 0.275, 0.9, 0.955, p); o.guias = reto(0.245, 0.4); o.traca = reto(0.272, 0.4); o.tracos = janela(0.26, 0.28, 0.86, 0.9, p);
+        o.fog = reto(0.285, 0.4); o.grade = rampa(0.35, 0.44, p) * (1 - rampa(0.88, 0.94, p)); o.mT = reto(0.4, 0.87) * 36.2; o.mont = janela(0.285, 0.34, 0.88, 0.94, p); o.chega = reto(0.93, 0.998);
+        o.arx = lerp(lerp(0.42, 0.74, desce), 0.56, 1 - campo); o.arz = 0;
+        o.ary = 0.72 + rampa(0, 0.17, p) * 0.36 + rampa(0.2, 0.3, p) * 0.12 + reto(0.3, 0.88) * 1.15 + rampa(0.9, 1, p) * 0.55;
         break;
       }
       case 'sombra': {
@@ -257,20 +258,22 @@ export class Palco {
     const e = this.eu ??= new THREE.Euler(), q = this.qf ??= new THREE.Quaternion(), v = this.v[11];
     q.setFromEuler(e.set(P.arx, P.ary + this.giro, P.arz));
     let s = this.sFit || 0.0006, px = 0, py = 0;
-    const g = Math.min(1, P.grama * 2);
-    for (let volta = 0; volta < 4; volta++) {
+    const g = Math.min(1, P.grama * 2), pts = this.nave.pontosDaCaixa(P.mont, P.mT, P.fog, 0, 0);
+    // o que está sendo mostrado fica sempre à mesma distância da câmera, mesmo longe do centro da Estação
+    let z0 = 1e9, z1 = -1e9; for (let k = 0; k < pts.length; k += 3) { const z = v.set(pts[k], pts[k + 1], pts[k + 2]).applyQuaternion(q).z; if (z < z0) z0 = z; if (z > z1) z1 = z; } const cz = ((z0 + z1) / 2) * P.mont;
+    for (let volta = 0; volta < 7; volta++) {
       let a = 9, b = -9, c = 9, h = -9;
-      const ver = (x, y, z) => { v.set(x, y, z).applyQuaternion(q).multiplyScalar(s); const w = d - v.z, X = (v.x + px) / (w * mw), Y = (v.y + py) / (w * mh); if (X < a) a = X; if (X > b) b = X; if (Y < c) c = Y; if (Y > h) h = Y; };
-      const ab = P.abre;
-      for (const i of [-1, 1]) for (const j of [-1, 1]) { ver(i * (35 + ab * 13), 20 + ab * 5, j * (55 + ab * 22)); ver(i * (35 + ab * 13), -10 + ab * 5, j * (55 + ab * 22)); if (g > 0.01) ver(i * 38 * g, -P.altura * g, j * 57 * g); }
-      ver(-48 - ab * 6, -ab * 22 - 14, 0); ver(24 + ab * 6, -ab * 22 - 14, 0); if (P.chega > 0.6) ver(34, 0, 0);
+      const ver = (x, y, z) => { v.set(x, y, z).applyQuaternion(q).multiplyScalar(s); const w = d - v.z + cz * s, X = (v.x + px) / (w * mw), Y = (v.y + py) / (w * mh); if (X < a) a = X; if (X > b) b = X; if (Y < c) c = Y; if (Y > h) h = Y; };
+      for (let k = 0; k < pts.length; k += 3) ver(pts[k], pts[k + 1], pts[k + 2]);
+      if (g > 0.01) for (const i of [-1, 1]) for (const j of [-1, 1]) ver(i * 38 * g, -P.altura * g, j * 57 * g);
+      if (P.chega > 0.6) ver(27, 0, 0);
       const k = Math.min((x1 - x0) / (b - a), (y1 - y0) / (h - c));
       s *= k; px = (px + ((x0 + x1) / 2 - (a + b) / 2) * mw * d) ; py = (py + ((y0 + y1) / 2 - (c + h) / 2) * mh * d);
     }
     // girar com o dedo não faz a Estação "respirar": o tamanho acompanha com calma
     this.sFit = this.sFit ? this.sFit + (s - this.sFit) * (1 - Math.exp(-dt * 7)) : s;
     if (s < this.sFit) this.sFit = s;
-    saida.s = this.sFit; saida.x = px; saida.y = py; return saida;
+    saida.s = this.sFit; saida.z = -cz * this.sFit; saida.x = px; saida.y = py; return saida;
   }
 
   /** Um quadro. `onde` = { de, para, k, pDe, pPara } vem do roteiro. */
@@ -310,10 +313,10 @@ export class Palco {
       const v = P.avis > 0.01 && P.aesc > 0.01;
       this.suporte.visible = v;
       if (v) {
-        const d = 0.09; let s = (P.aesc * Math.min(mw, mh * 1.35) * d) / 54.8 * Math.min(1, P.avis * 1.2), x = (P.ax + P.ox * 2) * mw * d, y = P.ay * mh * d;
+        const d = 0.09; let s = (P.aesc * Math.min(mw, mh * 1.35) * d) / 54.8 * Math.min(1, P.avis * 1.2), x = (P.ax + P.ox * 2) * mw * d, y = P.ay * mh * d, fz = 0;
         this.giro += this.giroV * dt; this.giroV *= Math.exp(-dt * 2.4);
-        if (P.cabe > 0.001) { const f = this.enquadrar(P, mw, mh, d, dt, this.saida ??= {}), k = P.cabe; s = lerp(s, f.s * Math.min(1, P.avis * 1.2), k); x = lerp(x, f.x, k); y = lerp(y, f.y, k); } else this.sFit = 0;
-        this.suporte.position.set(x + this.mx * 0.0012, y - this.my * 0.0008, -d);
+        if (P.cabe > 0.001) { const f = this.enquadrar(P, mw, mh, d, dt, this.saida ??= {}), k = P.cabe; s = lerp(s, f.s * Math.min(1, P.avis * 1.2), k); x = lerp(x, f.x, k); y = lerp(y, f.y, k); fz = f.z * k; } else this.sFit = 0;
+        this.suporte.position.set(x + this.mx * 0.0012, y - this.my * 0.0008, fz - d);
         this.suporte.scale.setScalar(Math.max(s, 1e-7));
         this.suporte.rotation.set(P.arx, P.ary + this.giro * P.cabe, P.arz);
         this.altura = P.altura;
@@ -321,11 +324,20 @@ export class Palco {
           const c = this.chave, e = this.suporte.scale.x; c.target.position.copy(this.suporte.position); c.position.set(-1.2, 1.5, 2.1).normalize().multiplyScalar(e * 160).add(this.suporte.position);
           const q = c.shadow.camera; q.left = q.bottom = -e * 78; q.right = q.top = e * 78; q.near = e * 60; q.far = e * 260; q.updateProjectionMatrix(); c.shadow.normalBias = e * 0.12; this.render.shadowMap.needsUpdate = true;
         }
-        const u = this.nave.uni.uDedo.value; u.x = this.lx * mw - (this.mx * 0.0012) / d; u.y = this.ly * mh; u.z = this.dedo.visto && !this.dedo.toque ? 1 : this.dedo.forca; u.w = 55;
+        // inspeção: a peça tocada sai do lugar e volta para a vitrine
+        const quer = this.inspeciona != null && P.mont > 0.6 ? 1 : 0; if (quer) this.inspG = this.inspeciona; this.inspW = (this.inspW ?? 0) + (quer - (this.inspW ?? 0)) * (1 - Math.exp(-dt * 4)); if (this.inspW > 0.002) this.inspA = (this.inspA ?? -0.3) + dt * 0.32; else { this.inspW = 0; this.inspA = -0.3; }
+        if (P.varre > 0) { // a linha do olhar, em metros no espaço da Estação: as peças fogem dela
+          const r = this.nave.raiz; r.updateWorldMatrix(true, false); const im = this.m4.copy(r.matrixWorld).invert(), dir = this.v[8].set(this.lx, this.ly, 0.5).unproject(cam).sub(cam.position).normalize().transformDirection(im), or = this.v[9].copy(cam.position).applyMatrix4(im), l = this.nave.olhar;
+          l.o[0] = or.x; l.o[1] = or.y; l.o[2] = or.z; l.d[0] = dir.x; l.d[1] = dir.y; l.d[2] = dir.z; const uy = this.asp < 0.9 ? 0.47 : 0.02, ux = this.asp < 0.9 ? 0 : (-1 + 2 * Math.min(0.47, (this.w * 0.045 + 600) / this.w) + 0.955) / 2, cv = this.v[10];
+          cv.set(ux, uy, 0.5).unproject(cam).sub(cam.position).normalize().transformDirection(im).toArray(l.v ??= [0, 0, 0]); cv.setFromMatrixColumn(cam.matrixWorld, 1).transformDirection(im).toArray(l.cima ??= [0, 0, 0]); cv.setFromMatrixColumn(cam.matrixWorld, 0).transformDirection(im).toArray(l.lado ??= [0, 0, 0]);
+          { const q = l.inspecao ??= {}; q.g = this.inspG ?? -1; q.w = this.inspW ?? 0; q.volta = (this.inspA ?? 0) * q.w; } l.tan = mh * (this.asp < 0.9 ? 0.52 : 0.84); l.larg = mw * (this.asp < 0.9 ? 0.92 : 0.955 - ux); l.perto = cam.near / this.suporte.scale.x; l.longe = d / this.suporte.scale.x;
+          l.f = (this.dedo.toque ? this.dedo.forca : this.dedo.visto ? 0.35 + this.dedo.forca * 0.65 : 0) * (1 - (this.inspW ?? 0)) * (this.aquecendo ? 0 : 1);
+        }
         this.nave.campo.malhaConf.material.uniforms.uEsc.value = (this.h * this.niveis[this.nivel] * s) / (2 * mh);
-        this.nave.estado({ varredura: P.varre, aberta: P.abre, gramado: P.grama, altura: P.altura, chega: P.chega }, dt, this.t);
+        this.nave.estado({ varredura: P.varre, T: P.mT, foguete: P.fog, tracado: P.traca, tracos: P.tracos, grade: P.grade, guias: P.guias, fundo: P.fundo, foco: -1, gramado: P.grama, altura: P.altura, chega: P.chega }, dt, this.t);
       }
     }
+    if (this.nave?.esquema && this.suporte.visible && P.varre > 0) { this.nave.esquema.medir(this.render.domElement.width, this.render.domElement.height, this.niveis[this.nivel]); this.nave.esquema.U.uAsp.value = this.asp; this.nave.esquema.filmar(this.nave.raiz, cam, this.suporte.scale.x, 0.09); }
     const cu = this.cupula; cu.visible = P.cvis > 0.02;
     if (cu.visible) { // a cúpula chega de trás da câmera e, no fim, a câmera sai pela janela
       const e = 0.05 / Math.max(1, 0.95 / this.asp) * 1; cu.scale.setScalar(e);
@@ -352,7 +364,7 @@ export class Palco {
     this.letreiro.atualizar({ ...this.letra, cursor: { x: this.lx * this.asp, y: this.ly, vx: this.dedo.vx * this.asp * 2, vy: this.dedo.vy * 2, forca: this.dedo.forca }, asp: this.asp, px: this.niveis[this.nivel], mapa: g.uTerra.rel.value.image, malhas: this.nave?.solidas, dt, t: this.t });
     const w = this.onda; w.r += dt * 1.15; w.f *= Math.exp(-dt * 2.6);
     if (this.acab) {
-      const u = this.acab.u; u.forcaF.value = P.nev; u.aber.value = 0.003 + Math.min(1, Math.abs(this.vel) / 3) * 0.03; u.onda.value.set(w.x, w.y, w.r, w.f > 0.01 ? w.f : 0); u.brilho.value = 0.62 - P.varre * 0.3;
+      const u = this.acab.u; u.forcaF.value = P.nev; u.aber.value = 0.003 + Math.min(1, Math.abs(this.vel) / 3) * 0.03; u.onda.value.set(w.x, w.y, w.r, w.f > 0.01 ? w.f : 0); u.brilho.value = 0.62 - P.varre * 0.26;
       this.acab.filmar(this.cena, cam, { sol: (this.vRaio ??= V()).set(this.sol.x * 0.5 + 0.5, this.sol.y * 0.5 + 0.5, Math.min(1, visSol) * 0.55), aspecto: this.asp, t: this.t });
     } else this.render.render(this.cena, cam);
   }
@@ -391,6 +403,11 @@ export class Palco {
     const g = this.nave.campo.grupo; g.updateWorldMatrix(true, false);
     const m = this.m4.copy(g.matrixWorld).invert(), d = this.raio(cx, cy).transformDirection(m), o = this.v[9].copy(this.cam.position).applyMatrix4(m), k = -o.y / d.y;
     return k > 0 ? { x: o.x + d.x * k, z: o.z + d.z * k } : null;
+  }
+  /** Que peça já montada está sob (cx, cy)? Devolve o número do grupo, ou nulo. */
+  naPeca(cx, cy) {
+    if (!this.nave?.esquema) return null; const r = this.nave.raiz; r.updateWorldMatrix(true, false);
+    const m = this.m4.copy(r.matrixWorld).invert(), d = this.raio(cx, cy).transformDirection(m), o = this.v[9].copy(this.cam.position).applyMatrix4(m); return this.nave.tocada([o.x, o.y, o.z], [d.x, d.y, d.z]);
   }
   /** Fração do trajeto (0..1) do esquema da sombra mais perto de (cx, cy), para pôr a Estação ali. */
   naOrbita(cx, cy) {

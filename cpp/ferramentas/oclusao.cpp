@@ -1,10 +1,11 @@
 // Ferramenta de preparo (roda uma vez, fora do navegador): mede quanta luz do ambiente chega a cada vértice da Estação,
-// disparando 512 raios por vértice contra o próprio modelo, com uma árvore de caixas (BVH).
+// disparando 256 raios por vértice contra o próprio modelo, com uma árvore de caixas (BVH).
 // Uso: oclusao entrada.bin saida.bin   (scripts/luz-da-estacao.mjs prepara a entrada a partir do .glb)
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <thread>
 #include <vector>
 struct V { float x, y, z; };
@@ -47,7 +48,7 @@ int main(int c, char **a) {
   if (c < 3) return 1; FILE *f = fopen(a[1], "rb"); uint32_t nv, ni; if (!f || fread(&nv, 4, 1, f) != 1 || fread(&ni, 4, 1, f) != 1) return 1;
   p.resize(nv); nrm.resize(nv); ix.resize(ni); if (fread(p.data(), 12, nv, f) != nv || fread(nrm.data(), 12, nv, f) != nv || fread(ix.data(), 4, ni, f) != ni) return 1; fclose(f);
   tri.resize(ni / 3); for (uint32_t i = 0; i < tri.size(); i++) tri[i] = i; nos.resize(1); montar(0, 0, tri.size());
-  std::vector<uint8_t> s(nv); const int N = 512; const float LONGE = 14;
+  std::vector<uint8_t> s(nv); const int N = c > 3 ? atoi(a[3]) : 256; const float LONGE = 14;
   unsigned nt = std::max(1u, std::thread::hardware_concurrency()); std::vector<std::thread> ts;
   for (unsigned h = 0; h < nt; h++) ts.emplace_back([&, h] { for (uint32_t i = h; i < nv; i += nt) {
     V n = norm(nrm[i]), t = norm(cruz(std::fabs(n.y) < .9f ? V{0, 1, 0} : V{1, 0, 0}, n)), b = cruz(n, t), o = p[i] + n * 0.03f; float luz = 0;

@@ -8,6 +8,8 @@ import { Ceu } from './ceu.js';
 import { Roteiro, odometro, parado } from './roteiro.js';
 import { Som } from './som.js';
 import { ligarMotor, motor } from './motor.js';
+import { FICHAS } from './fichas.js';
+import { DETALHES } from './detalhes.js';
 
 const $ = (id) => document.getElementById(id);
 const embutida = window.self !== window.top; // dentro de outra página, baixar arquivo e localização são bloqueados
@@ -408,8 +410,10 @@ $('topo').addEventListener('focusin', () => $('topo').classList.remove('recolhe'
 {
   const t = roteiro.cena('raiox').el.querySelector('.tela'); let x = null;
   t.addEventListener('pointerdown', (e) => { x = e.clientX; });
-  t.addEventListener('click', (e) => { // toque no campo: chuta a bola
-    if (!palco || andou > 6) return; const q = palco.noCampo(e.clientX, e.clientY); if (q && palco.nave.campo.chutar(q.x, q.z)) som.nota(3);
+  t.addEventListener('click', (e) => {
+    if (!palco || andou > 6) return; const p = roteiro.cena('raiox').p;
+    if (p < 0.2) { const q = palco.noCampo(e.clientX, e.clientY); if (q && palco.nave.campo.chutar(q.x, q.z)) som.nota(3); } // toque no campo: chuta a bola
+    else if (p > 0.4 && p < 0.87) { const g = palco.naPeca(e.clientX, e.clientY); palco.inspeciona = g === palco.inspeciona ? null : g; palco.yInsp = scrollY; } // toque numa peça: chega perto dela
   });
   addEventListener('pointermove', (e) => { if (x === null || !palco) return; const d = e.clientX - x; x = e.clientX; palco.giro += d * 0.006; palco.giroV = d * 0.25; }, { passive: true });
   for (const f of ['pointerup', 'pointercancel']) addEventListener(f, () => { x = null; });
@@ -458,7 +462,7 @@ const faixa = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a)
 const cotas = { linhas: [...$('cotas').children], nomes: [...$('medidas').children], on: false };
 const letra = document.querySelector('.palco-letreiro');
 const vivoTexto = document.querySelector('.vivo-texto'); vivoTexto.id = 'vivo-texto';
-const pecas = [...$('etiquetas').children].map((e) => ({ e, p: e.dataset.p.split(',').map(Number), o: {} }));
+const notas = [...$('etiquetas').children].map((e) => ({ e, o: {}, x: 0, y: 0, k: 0 })); let fichaDe = -1; const IDS = Object.keys(FICHAS); // na ordem de chegada, a mesma do modelo
 let ultimo = 0, totalVisto = 0;
 
 function quadro(agora) {
@@ -521,7 +525,7 @@ function quadro(agora) {
   document.documentElement.dataset.nivel = palco.nivel;
 
   // medidas da Estação e do campo, presas ao 3D
-  const x = C('raiox'), md = x.perto && palco.nave ? faixa(0.13, 0.24, x.p) * (1 - faixa(0.31, 0.35, x.p)) : 0;
+  const x = C('raiox'), md = x.perto && palco.nave ? faixa(0.075, 0.135, x.p) * (1 - faixa(0.18, 0.2, x.p)) : 0;
   if (md > 0 || cotas.on) {
     cotas.on = md > 0;
     const alt = palco.altura ?? 20;
@@ -540,22 +544,35 @@ function quadro(agora) {
     });
   }
 
-  // nomes das peças, presos ao modelo
-  const ab = x.perto ? faixa(0.6, 0.67, x.p) * (1 - faixa(0.72, 0.77, x.p)) : 0;
-  if (ab > 0 || pecas.on) {
-    pecas.on = ab > 0;
-    const larg = innerWidth > 900 ? 196 : 138, afasta = innerWidth > 900 ? 62 : 36;
-    if (palco.nave) {
-      for (const q of pecas) { palco.naTela(...q.p, q.o); q.y = q.o.y; }
-      const fila = [...pecas].sort((u, w) => u.y - w.y); // nomes nunca se sobrepõem
-      fila.forEach((q, i) => { if (i) q.y = Math.max(q.y, fila[i - 1].y + (innerWidth > 900 ? 76 : 62)); });
-      pecas.forEach((q, i) => {
-        const k = faixa(i * 0.16, i * 0.16 + 0.5, ab);
-        const x2 = Math.min(innerWidth - larg - 12, Math.max(afasta, q.o.x + afasta)), y2 = Math.min(innerHeight - 150, Math.max(90, q.y)) - 12;
-        q.e.style.transform = `translate3d(${x2.toFixed(1)}px,${y2.toFixed(1)}px,0)`; q.e.style.opacity = k; q.e.style.setProperty('--v', k);
-      });
+  // ficha e nome da peça que está chegando (ou da que a pessoa tocou)
+  const nv = palco?.nave;
+  if (x.perto && !parado) {
+    if (palco?.inspeciona != null && (Math.abs(scrollY - palco.yInsp) > 110 || x.p > 0.88)) palco.inspeciona = null;
+    const T = Math.max(0, Math.min(1, (x.p - 0.4) / 0.47)) * 36.2, i = palco?.inspeciona ?? Math.min(IDS.length - 1, Math.floor(T)), F = FICHAS[IDS[i]], D = DETALHES[IDS[i]] ?? [];
+    if (i !== fichaDe) {
+      fichaDe = i; const e = $('ficha'); texto('f-ano', F[1]); texto('f-nome', F[0]); texto('f-texto', F[3]); texto('f-conta', `${i + 1} de ${IDS.length}`); for (const q of notas) q.k = 0;
+      D.forEach((d, j) => { notas[j].e.textContent = d[4]; }); notas.forEach((q) => { q.larg = q.e.offsetWidth; q.alt = q.e.offsetHeight; q.novo = true; });
+      e.classList.toggle('longo', F[1].length > 4); e.classList.remove('troca'); e.offsetWidth; e.classList.add('troca'); if (x.p > 0.4 && x.p < 0.87) som.nota(i % 8);
     }
-  }
+    css($('ficha'), '--c', ((i + 1) / IDS.length).toFixed(3)); $('ficha').classList.toggle('perto', palco?.inspeciona != null);
+    if (nv?.esquema) {
+    // chamadas: cada detalhe da peça que está na vitrine (ou que a pessoa tocou) ganha um nome e uma linha até ele
+    const naV = T - i, visto = palco.inspeciona != null ? 1 : i === 0 ? 1 - faixa(0.6, 0.8, naV) : faixa(0.06, 0.16, naV) * (1 - faixa(0.5, 0.64, naV)), liga = faixa(0.39, 0.41, x.p) * (1 - faixa(0.868, 0.885, x.p)), A = innerHeight, W = innerWidth, largo = W > 900;
+    const meio = (nv.onde(i, notas.c ??= {}), palco.naTela(notas.c.x, notas.c.y, notas.c.z, notas.m ??= {})), s2 = 1 - Math.exp(-dt * 10), teto = largo ? 100 : 78, chao = largo ? A - 100 : A * 0.53, esq = largo ? Math.min(W * 0.47, W * 0.0225 + 560) : 8, postas = [];
+    notas.forEach((q, j) => {
+      const d = D[j]; q.k += ((d ? visto * liga : 0) - q.k) * (1 - Math.exp(-dt * 12)); q.e.style.opacity = Math.min(1, q.k * 1.6).toFixed(3); if (!d || q.k < 0.01) return;
+      const p3 = nv.ponto(d[0], d[1], d[2], d[3], q.p ??= {}); palco.naTela(p3.x, p3.y, p3.z, q.o);
+      const dx0 = q.o.x - meio.x, dy0 = q.o.y - meio.y, n = Math.hypot(dx0, dy0) || 1, lon = largo ? 92 : 46, dir = q.novo ? (q.dir = dx0 >= 0 ? 1 : -1) : dx0 * q.dir < -70 ? (q.dir = -q.dir) : q.dir; // só troca de lado quando o ponto passa bem do meio
+      let tx = Math.min(W - q.larg - 10, Math.max(esq, q.o.x + dir * lon - (dir < 0 ? q.larg : 0))), ty = Math.min(chao - q.alt, Math.max(teto, q.o.y + (dy0 / n || -1) * lon * 0.9 - q.alt / 2));
+      for (const o of postas) if (tx < o.x + o.larg + 10 && tx + q.larg + 10 > o.x && Math.abs(ty - o.ty) < q.alt + 8) ty = ty >= o.ty && o.ty + o.alt + 8 + q.alt < chao ? o.ty + o.alt + 8 : o.ty - q.alt - 8;
+      if (q.o.x > tx - 12 && q.o.x < tx + q.larg + 12 && q.o.y > ty - 12 && q.o.y < ty + q.alt + 12) ty = q.o.y - 26 - q.alt > teto && dy0 < 0 ? q.o.y - 26 - q.alt : q.o.y + 26 + q.alt < chao ? q.o.y + 26 : q.o.y - 26 - q.alt; // nunca por cima do próprio ponto
+      q.ty = ty; postas.push(q); if (q.novo) { q.novo = false; q.x = tx; q.y = ty; } q.x += (tx - q.x) * s2; q.y += (ty - q.y) * s2;
+      // a linha sai da borda do nome que está mais perto do ponto
+      const bx = Math.min(q.x + q.larg, Math.max(q.x, q.o.x)), by = Math.min(q.y + q.alt, Math.max(q.y, q.o.y)), dx = q.o.x - bx, dy = q.o.y - by, c = q.e.style;
+      c.transform = `translate3d(${q.x.toFixed(1)}px,${q.y.toFixed(1)}px,0)`; c.setProperty('--x', `${(bx - q.x).toFixed(1)}px`); c.setProperty('--y', `${(by - q.y).toFixed(1)}px`); c.setProperty('--l', `${Math.hypot(dx, dy).toFixed(1)}px`); c.setProperty('--a', `${Math.atan2(dy, dx).toFixed(3)}rad`); c.setProperty('--v', q.k.toFixed(3));
+    });
+    }
+  } else if (notas[0].k || notas[1].k) for (const q of notas) { q.k = 0; q.e.style.opacity = 0; }
   const s = C('sombra');
   if (s.perto) {
     const v = $('visto'); css(v, '--k', (faixa(0.02, 0.12, s.p) * (1 - s.sai)).toFixed(3)); css(v, '--f', faixa(0.22, 0.98, palco.fSombra ?? s.p).toFixed(4)); css(v, '--b', (palco.brilhoVisto ?? 0).toFixed(3));

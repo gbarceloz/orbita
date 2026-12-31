@@ -1,13 +1,13 @@
 // Globo 3D no referencial da Terra: ela fica parada e o céu gira em volta.
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
-import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { Line2 } from 'three/addons/lines/Line2.js';
 import { LineGeometry } from 'three/addons/lines/LineGeometry.js';
 import { LineMaterial } from 'three/addons/lines/LineMaterial.js';
 import { sgp4, gstime, jday, sunPos } from 'satellite.js';
 import { criarSatrec, raioDeVisao, RAIO_TERRA } from './passagens.js';
 import { motor, registrar } from './motor.js';
+import { carregarPecas, materialSolido } from './pecas.js';
 
 const R = RAIO_TERRA;
 const MU = 398600.4418 / R ** 3; // raios da Terra³/s²
@@ -24,11 +24,6 @@ export const deLatLon = (lat, lon, r = 1) => {
 const EIXO = new THREE.Vector3(0, 1, 0);
 const semMovimento = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-let modelo; // o GLB do Blender é baixado uma vez e usado no globo e na seção da Estação
-export function carregarEstacao() {
-  modelo ??= new GLTFLoader().loadAsync('./models/estacao.glb').then((g) => g.scene.getObjectByName('HERO_iss'));
-  return modelo.then((m) => m.clone(true));
-}
 
 const terraVert = /* glsl */`
 varying vec2 vUv; varying vec3 vN; varying vec3 vP;
@@ -320,7 +315,7 @@ export class Globo {
     this.estacao = new THREE.Group();
     this.estacao.visible = false;
     this.cena.add(this.estacao);
-    this.modelo = carregarEstacao().then((m) => { m.scale.setScalar(1 / 109); this.estacao.add(m); this.aoCarregar?.(); }).catch(() => this.aoCarregar?.());
+    this.modelo = carregarPecas().then(({ geo }) => { const m = new THREE.Mesh(geo, materialSolido()); m.scale.setScalar(1 / 109); this.estacao.add(m); this.aoCarregar?.(); }).catch(() => this.aoCarregar?.());
     const rotulo = (cls) => { const e = document.createElement('span'); e.className = `rotulo ${cls}`; e.hidden = true; this.caixa.append(e); return e; };
     this.rotIss = rotulo('iss'); this.rotIss.innerHTML = '<i></i>Estação Espacial';
     this.rotCidade = rotulo('cidade');

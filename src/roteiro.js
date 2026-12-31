@@ -27,7 +27,7 @@ export class Roteiro {
     document.querySelectorAll('[data-palavras]').forEach(emPalavras);
     document.querySelectorAll('[data-letras]').forEach(emLetras);
     this.cenas = [...document.querySelectorAll('[data-cena]')].map((el) => ({
-      el, id: el.dataset.cena, p: 0, entra: 0,
+      el, id: el.dataset.cena, p: 0, entra: 0, lento: el.dataset.lento?.split(',').map(Number), // de, até, quantas vezes mais rolagem esse trecho leva
       passos: [...el.querySelectorAll('.passo')].map((e) => ({ e, de: +e.dataset.de, ate: +e.dataset.ate, k: -1, s: -1 })),
     }));
     this.y = scrollY; this.vel = 0; this.onde = { de: 'inicio', para: null, k: 0, pDe: 0, pPara: 0 };
@@ -54,6 +54,7 @@ export class Roteiro {
     this.cenas.forEach((c, i) => {
       const curso = c.alt - this.vh;
       c.p = curso > 1 ? limitar((this.y - c.topo) / curso) : this.y >= c.topo ? 1 : 0;
+      if (c.lento) { const [a, b, m] = c.lento, q = c.p * (1 + (b - a) * (m - 1)); c.p = q < a ? q : q < a + (b - a) * m ? a + (q - a) / m : q - (b - a) * (m - 1); }
       c.entra = limitar((this.y + this.vh - c.topo) / this.vh);
       c.sai = limitar((this.y - c.topo - c.alt + this.vh) / this.vh);
       if (c.entra > 0) atual = i;
@@ -72,8 +73,8 @@ export class Roteiro {
     if (parado) return;
     // antes de prender, o progresso é negativo: textos do começo entram enquanto a cena chega
     const q = c.p > 0 ? c.p : (c.entra - 1) * 0.6, ini = p.de <= 0.03 ? p.de - 0.22 : p.de;
-    const k = limitar((q - ini) / (p.de <= 0.03 ? 0.22 : 0.07));
-    const s = p.ate > 1 ? 0 : limitar((q - p.ate) / 0.05);
+    const k = limitar((q - ini) / (p.de <= 0.03 ? 0.22 : c.lento && p.de > 0.38 ? 0.015 : 0.07));
+    const s = p.ate > 1 ? 0 : limitar((q - p.ate) / (c.lento && p.ate > 0.3 ? 0.014 : 0.05));
     if (k === p.k && s === p.s) return;
     p.k = k; p.s = s;
     const on = k > 0 && s < 1;

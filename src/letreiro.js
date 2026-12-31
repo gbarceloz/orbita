@@ -41,13 +41,12 @@ void main(){ float k=1./(1.-dado.z*.42); vec2 p=uC+dado.xy*k*uE; gl_Position=vec
       const o = a - Math.PI; alvos[0][i] = R * Math.cos(b) * Math.cos(o); alvos[1][i] = R * Math.sin(b); alvos[2][i] = -R * Math.cos(b) * Math.sin(o);
     }
   }
-  function estacao(malhas) {
-    const v = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()], tri = []; let soma = 0;
-    malhas.forEach((g) => { const ix = g.index.array, p = g.attributes.position; for (let i = 0; i < ix.length; i += 3) { v.forEach((q, j) => q.fromBufferAttribute(p, ix[i + j])); soma += Math.sqrt(v[1].clone().sub(v[0]).cross(v[2].clone().sub(v[0])).length()); tri.push([soma, g, i]); } });
+  function estacao([g]) { // sorteia grãos na superfície do modelo, mais onde há mais área
+    const ix = g.index.array, p = g.attributes.position.array, nt = Math.floor(g.drawRange.count / 3), soma = new Float32Array(nt); let s = 0;
+    for (let t = 0; t < nt; t++) { const a = ix[t * 3] * 3, b = ix[t * 3 + 1] * 3, c = ix[t * 3 + 2] * 3, ux = p[b] - p[a], uy = p[b + 1] - p[a + 1], uz = p[b + 2] - p[a + 2], vx = p[c] - p[a], vy = p[c + 1] - p[a + 1], vz = p[c + 2] - p[a + 2]; s += Math.hypot(uy * vz - uz * vy, uz * vx - ux * vz, ux * vy - uy * vx) ** 0.6; soma[t] = s; }
     for (let i = 0; i < n; i++) {
-      const s = acaso() * soma; let a = 0, b = tri.length - 1; while (a < b) { const m = (a + b) >> 1; if (tri[m][0] < s) a = m + 1; else b = m; }
-      const [, g, t] = tri[a], ix = g.index.array; v.forEach((q, j) => q.fromBufferAttribute(g.attributes.position, ix[t + j])); let r = acaso(), q = acaso(); if (r + q > 1) { r = 1 - r; q = 1 - q; }
-      const k = 0.0125, X = v[0].x + (v[1].x - v[0].x) * r + (v[2].x - v[0].x) * q, Y = v[0].y + (v[1].y - v[0].y) * r + (v[2].y - v[0].y) * q, Z = v[0].z + (v[1].z - v[0].z) * r + (v[2].z - v[0].z) * q;
+      const alvo = acaso() * s; let a = 0, b = nt - 1; while (a < b) { const m = (a + b) >> 1; if (soma[m] < alvo) a = m + 1; else b = m; }
+      let r = acaso(), q = acaso(); if (r + q > 1) { r = 1 - r; q = 1 - q; } const [A, B, C] = [0, 1, 2].map((k) => ix[a * 3 + k] * 3), em = (e) => p[A + e] + (p[B + e] - p[A + e]) * r + (p[C + e] - p[A + e]) * q, k = 0.0125, X = em(0) + 8, Y = em(1), Z = em(2);
       alvos[0][i] = Z * k; alvos[1][i] = (Y * 0.82 - X * 0.57) * k; alvos[2][i] = (X * 0.82 + Y * 0.57) * k; // deitada na largura e inclinada para a câmera
     }
   }
