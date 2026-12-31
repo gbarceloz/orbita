@@ -58,6 +58,20 @@ def portas(p, x, r, dirs, raio=.72):
     return p
 
 
+def em_volta(p, L, porta, r=2.2, colunas=(2, 3, 8, 9), raio=1.12):
+    """Placas menores, corrimãos e cabos no trecho do casco em volta das portas laterais."""
+    fora = [(None, i) for i in range(12) if i not in colunas]
+    for a, b in ((.68, porta - raio), (porta + raio, L - .68)):
+        if b - a > .35:
+            p.chapas((a, 0, 0), X, r - .06, b - a, 12, max(1, round((b - a) / 1.1)), CASCO, .07, .07, fora)
+    for s in (-1, 1):
+        for y in (-1.02, 1.02):
+            z = (r * r - y * y) ** .5; p.caixa((porta, y * 1.06, s * z * 1.0), (1.5, .16, .22), CASCO, .03).corrimao((porta - .6, y * 1.12, s * (z + .06)), (porta + .6, y * 1.12, s * (z + .06)), (0, y * .5, s))
+        p.tubo([(.8, -.5, s * (r + .07)), (porta - raio, -.5, s * (r + .07)), (porta - raio * .8, -.78, s * (r + .05))], .035, 5, OURO)
+        p.caixa((porta - raio - .12, .62, s * (r + .03)), (.34, .4, .16), CINZA, .03).caixa((porta + raio + .1, .55, s * (r + .02)), (.26, .5, .16), OURO, .03)
+    return p
+
+
 destiny = modulo(8.5, 2.13, 4, 12, [(6.3, 180)], (40, 140, 220, 320)); pinos(destiny, (2.2, 6.4), 2.13)
 for z in (-1.1, 1.1):
     destiny.caixa((4.2, 2.22, z), (5.6, .16, .34), CINZA).tubo([(1, 2.32, z * .5), (7.4, 2.32, z * .5)], .05, 6)
@@ -65,6 +79,7 @@ destiny.antena((7.2, -1.5, 1.6), (0, -.7, .7), .35, .35)
 por('destiny', 'destiny', destiny, (-4.25, 0, 0))
 
 unity = modulo(5.47, 2.2, 2, 12, corr=(20, 160, 200, 340), pular=[(j, i) for j in range(2) for i in (2, 3, 8, 9)]); portas(unity, 2.75, 2.2, [(1, 0), (-1, 0), (0, 1), (0, -1)])
+em_volta(unity, 5.47, 2.75)
 por('unity', 'unity', unity, (-9.75, 0, 0))
 pma = Peca().torno([(0, 1.2), (.25, 1.25), (.5, 1.2), (1.5, .86), (1.9, .8), (2.15, .8)], seg=36, mat=CINZA)
 for i in range(6):
@@ -75,6 +90,7 @@ pma.caixa((.9, .3, 1.2), (.7, .5, .4), CASCO)
 por('pma1', 'unity', pma, (-9.8, 0, 0), (nx, Y, nz))
 
 harmony = modulo(7.2, 2.2, 2, 12, corr=(20, 160, 200, 340), pular=[(j, i) for j in range(2) for i in (2, 3, 8, 9)]); portas(harmony, 4.4, 2.2, [(1, 0), (-1, 0), (0, 1), (0, -1)]); pinos(harmony, (1.6,), 2.2)
+em_volta(harmony, 7.2, 4.4)
 por('harmony', 'harmony', harmony, (4.35, 0, 0))
 ida = Peca().juntar(pma).torno([(0, .8), (.1, .95), (.42, .95), (.5, .88), (.5, .68), (.3, .66)], (2.1, 0, 0), X, 32, CASCO, (False, False)).torno([(0, .62), (.32, .6), (.36, .54), (.36, .5), (0, .5)], (2.45, 0, 0), X, 28, METAL, (False, False))
 for i in range(3):
@@ -108,7 +124,8 @@ for i in range(4):
 quest.corrimaos((3.6, 0, 0), X, .9, 1.9, (45, 135, 225, 315), 1).corrimaos((.3, 0, 0), X, 2, 2.6, (0, 90, 180, 270), 1)
 por('quest', 'quest', quest, (-7, 0, 2.2), (Z, Y, nx))
 
-tranq = modulo(6.7, 2.2, 2, 12, corr=(45, 135, 225, 315), pular=[(1, i) for i in (2, 3, 8, 9, 5, 6)]); portas(tranq, 4.6, 2.2, [(-1, 0), (0, 1), (0, -1)]); pinos(tranq, (1.7,), 2.2)
+tranq = modulo(6.7, 2.2, 2, 12, corr=(45, 135, 225, 315), pular=[(j, i) for j in range(2) for i in (2, 3, 8, 9)] + [(1, 5), (1, 6)]); portas(tranq, 4.6, 2.2, [(-1, 0), (0, 1), (0, -1)]); pinos(tranq, (1.7,), 2.2)
+em_volta(tranq, 6.7, 4.6)
 por('tranquility', 'tranquility', tranq, (-7, 0, -2.2), (nz, Y, X))
 cup = Peca().torno([(0, 1.18), (.25, 1.48), (.62, 1.48)], seg=36, mat=CASCO)
 for i in range(6):  # as sete janelas da cúpula, com as tampas abertas

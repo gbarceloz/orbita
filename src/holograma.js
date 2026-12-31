@@ -85,7 +85,10 @@ export async function criarEstacaoDePerto(render, leve) {
     /** Um ponto do espaço da peça `n`, levado para onde ela está agora. */
     ponto(n, x, y, z, out) {
       const i = nomes.get(n), p = pecas[i], G = p.giro, m = i * 16, a = p.de[0] + G[0] * x + G[3] * y + G[6] * z, b = p.de[1] + G[1] * x + G[4] * y + G[7] * z, c = p.de[2] + G[2] * x + G[5] * y + G[8] * z;
-      out.x = poses[m] * a + poses[m + 1] * b + poses[m + 2] * c + poses[m + 3]; out.y = poses[m + 4] * a + poses[m + 5] * b + poses[m + 6] * c + poses[m + 7]; out.z = poses[m + 8] * a + poses[m + 9] * b + poses[m + 10] * c + poses[m + 11]; return out;
+      out.x = poses[m] * a + poses[m + 1] * b + poses[m + 2] * c + poses[m + 3]; out.y = poses[m + 4] * a + poses[m + 5] * b + poses[m + 6] * c + poses[m + 7]; out.z = poses[m + 8] * a + poses[m + 9] * b + poses[m + 10] * c + poses[m + 11];
+      // na face de trás? compara a distância até a câmera com a do centro da peça
+      const [h, k, l] = p.centro, o = this.olhar.o, cx = poses[m] * h + poses[m + 1] * k + poses[m + 2] * l + poses[m + 3], cy = poses[m + 4] * h + poses[m + 5] * k + poses[m + 6] * l + poses[m + 7], cz = poses[m + 8] * h + poses[m + 9] * k + poses[m + 10] * l + poses[m + 11];
+      out.atras = Math.hypot(out.x - o[0], out.y - o[1], out.z - o[2]) - Math.hypot(cx - o[0], cy - o[1], cz - o[2]) > 0.3 * Math.hypot(out.x - cx, out.y - cy, out.z - cz); return out;
     },
     tocada(o, d) {
       let melhor = null, nota = 1e9;

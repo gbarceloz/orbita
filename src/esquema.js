@@ -50,7 +50,7 @@ void main(){
   float fres=pow(1.-nz,1.7), luz=.5+.5*dot(vec3(n,nz),normalize(vec3(-.35,.75,.55)));
   vec3 m=texture2D(g2,v).xyz/max(cob,.01); float ao=m.x*m.x*.75+m.x*.25; vec3 N3=vec3(n,nz); // sombra das frestas e tom de cada material, medidos no modelo
   float refl=pow(max(0.,dot(N3,normalize(vec3(-.42,.62,1.35)))),26.)*m.z, rasa=pow(max(0.,dot(N3,normalize(vec3(.75,-.2,.5)))),5.);
-  vec3 cheio=(mix(vec3(.002,.010,.040),vec3(.014,.085,.34),luz*luz)*m.y*1.8+vec3(.01,.09,.32)*rasa*.35)*mix(.12,1.,ao)+vec3(.02,.15,.52)*fres*.6*mix(.35,1.,ao)+vec3(.22,.50,1.)*refl*.55*ao;
+  vec3 cheio=(mix(vec3(.004,.021,.085),vec3(.015,.090,.35),luz*luz)*m.y*1.8+vec3(.01,.09,.32)*rasa*.35)*mix(.12,1.,ao)+vec3(.02,.15,.52)*fres*.6*mix(.35,1.,ao)+vec3(.22,.50,1.)*refl*.55*ao;
   vec3 cor=cheio*(1.+cla*2.2)+vec3(.13,.40,1.)*fino*(1.+cla)+vec3(.80,.92,1.)*forte*(1.05+cla*.9)+vec3(.2,.45,1.)*cla*.12;
   cor=mix(vec3(.05,.10,.20)*(.35+fres)+vec3(.35,.5,.75)*forte*.55+vec3(.08,.2,.45)*fino,cor*mix(.42,1.,smoothstep(.62,.95,lit)),smoothstep(.2,.55,lit)); // o que não está na vitrine recua
   vec3 brilho=vec3(.05,.24,.95)*(halo*halo*.42+perto*.28)*(1.-cob)*mix(.5,1.,det);

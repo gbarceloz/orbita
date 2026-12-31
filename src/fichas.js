@@ -21,7 +21,7 @@ export const FICHAS = {
   columbus: ['Columbus', '2008', '7 m', 'O laboratório europeu.'],
   kibo: ['Kibo', '2008', '11,2 m', 'O laboratório japonês, com braço robótico e câmara de ar próprios.'],
   viga6: ['Viga S6', '2009', '18,3 m', 'O último trecho. A viga chega a 94 m.'],
-  asas_s6: ['As duas últimas asas', '2009', '35 m cada', 'Oito asas, 73 m de uma ponta à outra.'],
+  asas_s6: ['Últimas asas', '2009', '35 m cada', 'Oito asas, 73 m de uma ponta à outra.'],
   kibo_ef: ['Varanda do Kibo', '2009', '5 m', 'Experimentos que precisam ficar do lado de fora, no vácuo.'],
   poisk: ['Poisk', '2009', '4 m', 'Porta russa para naves e caminhadas.'],
   tranquility: ['Tranquility', '2010', '6,7 m', 'Ar, água, banheiro e esteira de corrida.'],

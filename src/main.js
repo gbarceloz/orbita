@@ -560,8 +560,8 @@ function quadro(agora) {
     const naV = T - i, visto = palco.inspeciona != null ? 1 : i === 0 ? 1 - faixa(0.6, 0.8, naV) : faixa(0.06, 0.16, naV) * (1 - faixa(0.5, 0.64, naV)), liga = faixa(0.39, 0.41, x.p) * (1 - faixa(0.868, 0.885, x.p)), A = innerHeight, W = innerWidth, largo = W > 900;
     const meio = (nv.onde(i, notas.c ??= {}), palco.naTela(notas.c.x, notas.c.y, notas.c.z, notas.m ??= {})), s2 = 1 - Math.exp(-dt * 10), teto = largo ? 100 : 78, chao = largo ? A - 100 : A * 0.53, esq = largo ? Math.min(W * 0.47, W * 0.0225 + 560) : 8, postas = [];
     notas.forEach((q, j) => {
-      const d = D[j]; q.k += ((d ? visto * liga : 0) - q.k) * (1 - Math.exp(-dt * 12)); q.e.style.opacity = Math.min(1, q.k * 1.6).toFixed(3); if (!d || q.k < 0.01) return;
-      const p3 = nv.ponto(d[0], d[1], d[2], d[3], q.p ??= {}); palco.naTela(p3.x, p3.y, p3.z, q.o);
+      const d = D[j], p3 = d && nv.ponto(d[0], d[1], d[2], d[3], q.p ??= {}); q.k += ((d && !p3.atras ? visto * liga : 0) - q.k) * (1 - Math.exp(-dt * 12)); q.e.style.opacity = Math.min(1, q.k * 1.6).toFixed(3); if (!d || q.k < 0.01) return;
+      palco.naTela(p3.x, p3.y, p3.z, q.o);
       const dx0 = q.o.x - meio.x, dy0 = q.o.y - meio.y, n = Math.hypot(dx0, dy0) || 1, lon = largo ? 92 : 46, dir = q.novo ? (q.dir = dx0 >= 0 ? 1 : -1) : dx0 * q.dir < -70 ? (q.dir = -q.dir) : q.dir; // só troca de lado quando o ponto passa bem do meio
       let tx = Math.min(W - q.larg - 10, Math.max(esq, q.o.x + dir * lon - (dir < 0 ? q.larg : 0))), ty = Math.min(chao - q.alt, Math.max(teto, q.o.y + (dy0 / n || -1) * lon * 0.9 - q.alt / 2));
       for (const o of postas) if (tx < o.x + o.larg + 10 && tx + q.larg + 10 > o.x && Math.abs(ty - o.ty) < q.alt + 8) ty = ty >= o.ty && o.ty + o.alt + 8 + q.alt < chao ? o.ty + o.alt + 8 : o.ty - q.alt - 8;
