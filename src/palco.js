@@ -102,15 +102,17 @@ export class Palco {
   /** Passa uma vez por todas as cenas atrás da tela de entrada, para nenhuma engasgar na estreia. */
   async aquecer() {
     await Promise.all([this.perto, this.globo.modelo, ...this.globo.texturas]).catch(() => {});
+    await document.fonts?.load('760 260px "Anybody Variable"', 'Órbita').catch(() => {}); // o letreiro lê o desenho das letras
     const r = this.render;
     this.aquecendo = true;
     r.setPixelRatio(1); r.setSize(96, 96, false); this.acab?.medir(96, 96);
     for (const [id, p] of [['inicio', 0], ['enxame', 0.3], ['enxame', 0.95], ['janela', 0.3], ['trilha', 0.6], ['raiox', 0.2], ['raiox', 0.45], ['raiox', 0.7], ['raiox', 0.93], ['sombra', 0.5], ['mergulho', 0.7], ['noites', 0], ['aovivo', 0], ['fim', 0.5]]) {
+      if (id === 'fim' && this.letreiro.ativo) this.letra = { perto: true, p: 0, caixa: { x: 0, y: 0, l: Math.min(this.asp * 1.72, 3.5) } };
       this.quadro(0.0001, { de: id, para: null, k: 0, pDe: p, pPara: 0 });
       await new Promise((ok) => setTimeout(ok));
     }
     r.compile(this.cena, this.cam); // rede, letreiro e confetes, que ainda não apareceram
-    this.aquecendo = false;
+    this.aquecendo = false; this.letra = null;
     this.medir();
   }
 
