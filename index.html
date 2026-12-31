@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Órbita: quando a Estação Espacial passa no seu céu</title>
+<meta name="claude:search" content="Página em português com um globo 3D e milhares de satélites reais em movimento. A pessoa informa a cidade e vê dia, hora, direção e brilho das próximas passagens da Estação Espacial Internacional, com o trajeto desenhado sobre um horizonte ao entardecer. Rastreador de satélites, previsão de passagens da ISS.">
+<meta name="description" content="Informe sua cidade e veja o dia, a hora e a direção em que a Estação Espacial Internacional vai cruzar o seu céu.">
+<meta name="theme-color" content="#070b1f">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%23223266'/%3E%3Cpath d='M3 25C8 8 22 5 29 9' fill='none' stroke='%23ffb98a' stroke-width='2.6' stroke-linecap='round'/%3E%3Ccircle cx='21' cy='8.6' r='3.6' fill='%23fff4df'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="./src/style.css">
+</head>
+<body>
+<a class="pular" href="#passagens">Pular para as passagens</a>
+
+<header class="topo">
+  <a class="marca" href="#inicio">Órbita</a>
+</header>
+
+<main>
+<section class="orbita" id="inicio">
+  <div class="globo" id="globo" role="img" aria-label="Globo terrestre em 3D com satélites reais em movimento e a posição atual da Estação Espacial"></div>
+
+  <div class="chamada">
+    <h1>Quando a Estação Espacial passa no seu céu</h1>
+    <form id="busca" autocomplete="off" role="search">
+      <label for="cidade">Sua cidade</label>
+      <div class="campo">
+        <input id="cidade" type="text" role="combobox" aria-expanded="false" aria-controls="sugestoes" aria-autocomplete="list" placeholder="Ex.: Recife, Ouro Preto, Lisboa" enterkeyhint="search" spellcheck="false">
+        <button type="submit">Ver passagens</button>
+        <ul id="sugestoes" role="listbox" aria-label="Cidades encontradas" hidden></ul>
+      </div>
+      <p class="nota"><span id="aviso" role="status"></span> <button type="button" class="link" id="local">Usar minha localização</button></p>
+    </form>
+    <div class="resposta" id="resposta" aria-live="polite"><p class="espera">Calculando a órbita…</p></div>
+  </div>
+
+  <div class="painel">
+    <p id="agora"></p>
+    <div class="tempo">
+      <p id="relogio"></p>
+      <div class="grupo" role="group" aria-label="Velocidade do tempo" id="velocidades">
+        <button type="button" data-vel="1">Ao vivo</button><button type="button" data-vel="60">60× mais rápido</button><button type="button" data-vel="600">600×</button>
+      </div>
+      <p id="origem"></p>
+    </div>
+    <div class="camadas" role="group" aria-label="Satélites mostrados" id="camadas"></div>
+  </div>
+  <div class="zoom" role="group" aria-label="Controles do globo">
+    <button type="button" id="ir">Ir até a Estação</button>
+    <button type="button" id="mais" aria-label="Aproximar">+</button>
+    <button type="button" id="menos" aria-label="Afastar">−</button>
+  </div>
+</section>
+
+<section class="ceu" id="passagens" aria-labelledby="t-ceu">
+  <div class="legenda">
+    <h2 id="t-ceu">O caminho dela no seu céu</h2>
+    <div>
+      <p id="descricao"></p>
+      <p class="acoes" id="acoes" hidden>
+        <button type="button" id="repetir">Repetir o trajeto</button>
+        <button type="button" id="noglobo">Ver no globo</button>
+        <button type="button" id="calendario">Salvar no calendário</button>
+      </p>
+    </div>
+  </div>
+  <figure>
+    <img src="./textures/ceu.jpg" alt="" width="2528" height="1060">
+    <svg id="trajeto" role="img" aria-labelledby="descricao"></svg>
+  </figure>
+</section>
+
+<section class="lista" aria-labelledby="t-lista">
+  <div class="cabeca">
+    <h2 id="t-lista">Próximos 10 dias</h2>
+    <label class="caixa"><input type="checkbox" id="todas"> Mostrar também as que não dá para ver</label>
+  </div>
+  <div id="tabela"></div>
+</section>
+
+<section class="estacao" aria-labelledby="t-estacao">
+  <div class="modelo" id="modelo" role="img" aria-label="Modelo 3D da Estação Espacial Internacional, com oito asas solares presas a uma viga central"></div>
+  <div class="texto">
+    <h2 id="t-estacao">Ela parece uma estrela que anda e não pisca</h2>
+    <p>O que você enxerga é a luz do Sol refletida nos painéis solares. Por isso ela só aparece logo depois do anoitecer ou pouco antes do amanhecer: para você já é noite, mas lá em cima ainda bate Sol. Se o ponto pisca ou tem luz colorida, é avião. Não precisa de telescópio.</p>
+    <dl>
+      <div><dt>De ponta a ponta</dt><dd>109 m</dd></div>
+      <div><dt>Altura agora</dt><dd id="f-altura">…</dd></div>
+      <div><dt>Velocidade</dt><dd id="f-vel">…</dd></div>
+      <div><dt>Voltas na Terra por dia</dt><dd id="f-voltas">…</dd></div>
+    </dl>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div>
+    <h2>De onde vêm os números</h2>
+    <p>As órbitas são publicadas pelo <a href="https://celestrak.org">CelesTrak</a> e atualizadas várias vezes ao dia. O seu navegador calcula cada posição com o modelo SGP4 e cruza com a altura do Sol e a sombra da Terra. A previsão de nuvens é do <a href="https://open-meteo.com">Open-Meteo</a>.</p>
+  </div>
+  <div>
+    <h2>Até onde confiar</h2>
+    <p>Os horários de hoje e amanhã costumam acertar em segundos. Uma semana à frente, manobras da Estação podem mudar alguns minutos: confira de novo no dia. No globo, a Estação e os satélites aparecem muito maiores do que são.</p>
+  </div>
+  <div>
+    <h2>Créditos</h2>
+    <p>Mapas da Terra: <a href="https://www.solarsystemscope.com/textures/">Solar System Scope</a> (CC BY 4.0). Cidades: IBGE e <a href="https://www.geonames.org">GeoNames</a> (CC BY 4.0). A Estação foi modelada no Blender. A foto do entardecer é uma ilustração gerada no Higgsfield, não a vista da sua cidade.</p>
+  </div>
+</footer>
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
