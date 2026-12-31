@@ -92,9 +92,10 @@ export class Palco {
     if (this.antesMedia) {
       const ajudou = this.media < this.antesMedia * 0.88;
       this.antesMedia = 0;
-      if (!ajudou) { this.nivel--; this.medir(); this.desistiu = true; setTimeout(() => { this.desistiu = false; this.medidos = 0; }, 45_000); return; }
+      if (!ajudou) { if (this.guardado) { this.acab = this.guardado; this.guardado = null; } else this.nivel--; this.medir(); this.desistiu = true; setTimeout(() => { this.desistiu = false; this.medidos = 0; }, 45_000); return; }
     }
-    if (this.media > 19.5 && this.acab && (this.nivel === this.niveis.length - 1 || this.niveis[this.nivel + 1] < 1)) { this.acab = null; this.medidos = 0; return; } // antes de borrar a imagem, abre mão do acabamento
+    if (this.media > 19.5 && this.acab && (this.nivel === this.niveis.length - 1 || this.niveis[this.nivel + 1] < 1)) { this.antesMedia = this.media; this.guardado = this.acab; this.acab = null; this.medidos = 0; return; } // antes de borrar a imagem, abre mão do acabamento
+    this.guardado = null;
     if (this.media > 19.5 && this.nivel < this.niveis.length - 1) { this.antesMedia = this.media; this.nivel++; this.medir(); this.medidos = 0; }
   }
 
@@ -345,7 +346,7 @@ export class Palco {
     }
     this.ligacoes.atualizar(g, P.rede * (this.asp < 0.9 ? 0.8 : 1), P.abert || 0.5, this.alvoRede, dt, this.t);
     this.soprar(dt, P, visSol);
-    this.letreiro.atualizar({ ...this.letra, cursor: { x: this.lx * this.asp, y: this.ly, vx: this.dedo.vx * this.asp * 2, vy: this.dedo.vy * 2 }, asp: this.asp, px: this.niveis[this.nivel], mapa: g.uTerra.rel.value.image, malhas: this.nave?.solidas, dt, t: this.t });
+    this.letreiro.atualizar({ ...this.letra, cursor: { x: this.lx * this.asp, y: this.ly, vx: this.dedo.vx * this.asp * 2, vy: this.dedo.vy * 2, forca: this.dedo.forca }, asp: this.asp, px: this.niveis[this.nivel], mapa: g.uTerra.rel.value.image, malhas: this.nave?.solidas, dt, t: this.t });
     const w = this.onda; w.r += dt * 1.15; w.f *= Math.exp(-dt * 2.6);
     if (this.acab) {
       const u = this.acab.u; u.forcaF.value = P.nev; u.aber.value = 0.003 + Math.min(1, Math.abs(this.vel) / 3) * 0.03; u.onda.value.set(w.x, w.y, w.r, w.f > 0.01 ? w.f : 0); u.brilho.value = 0.62 - P.varre * 0.3;

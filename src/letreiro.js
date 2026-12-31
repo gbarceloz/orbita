@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { motor } from './motor.js';
 
 export function criarLetreiro(leve) {
-  const n = motor.pronto ? (leve ? 14000 : 46000) : 0;
+  const n = motor.pronto ? (leve ? 15000 : 58000) : 0;
   const uni = { uPx: { value: 1 }, uAsp: { value: 1 }, uForca: { value: 0 }, uC: { value: new THREE.Vector2() }, uE: { value: 1 }, uT: { value: 0 } };
   const geo = new THREE.BufferGeometry();
   if (n) motor.c.poe_nascer(n);
@@ -66,8 +66,8 @@ void main(){ float k=1./(1.-dado.z*.42); vec2 p=uC+dado.xy*k*uE; gl_Position=vec
       }
       relogio += dt; junta += (Math.min(1, p * 2.2) - junta) * (1 - Math.exp(-dt * 1.6)); ang += dt * gira;
       const e = forma >= 2 ? (asp < 0.9 ? 0.72 : 1) : 1, g = gira ? ang : Math.sin(t * 0.5) * 0.1 + cursor.x * 0.06;
-      motor.c.poe_passo(n, dt, t, junta, g, (cursor.x - caixa.x) / e, (cursor.y - caixa.y) / e, cursor.vx, cursor.vy, leve ? 0.3 : 0.24);
-      at.needsUpdate = true; uni.uC.value.set(caixa.x, caixa.y); uni.uE.value = e; uni.uAsp.value = asp; uni.uPx.value = px * (leve ? 1.25 : 1.15); uni.uForca.value = Math.min(1, relogio * 1.5) * (leve ? 1 : 0.95); uni.uT.value = t;
+      motor.c.poe_passo(n, dt, t, junta, g, (cursor.x - caixa.x) / e, (cursor.y - caixa.y) / e, cursor.vx, cursor.vy, 0.04 + (leve ? 0.26 : 0.2) * cursor.forca);
+      at.needsUpdate = true; uni.uC.value.set(caixa.x, caixa.y); uni.uE.value = e; uni.uAsp.value = asp; uni.uPx.value = px * (leve ? 1.25 : 1.15); uni.uForca.value = Math.min(1, relogio * 1.5) * (leve ? 0.6 : 0.95); uni.uT.value = t;
     },
   };
 }
