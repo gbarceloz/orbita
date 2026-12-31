@@ -60,12 +60,31 @@ export class Palco {
     this.globo.uPt.uAlt.value = h;
   }
 
-  /** Mantém 60 quadros por segundo: se a média passar de 19 ms, renderiza com menos pontos. */
+  /** Mantém 60 quadros por segundo baixando a nitidez. Se baixar não ajudar, o limite é da tela ou da bateria: volta atrás. */
   vigiar(ms) {
-    if (ms > 120 || document.hidden) return; // aba parada ou carregando
+    if (ms > 120 || document.hidden || this.desistiu) return;
     this.media = (this.media ?? 16) * 0.94 + ms * 0.06;
-    if (++this.medidos < 60) return;
-    if (this.media > 19.5 && this.nivel < this.niveis.length - 1) { this.nivel++; this.medir(); this.medidos = -40; this.media = 16; }
+    if (++this.medidos < 70) return;
+    if (this.antesMedia) {
+      const ajudou = this.media < this.antesMedia * 0.88;
+      this.antesMedia = 0;
+      if (!ajudou) { this.nivel--; this.medir(); this.desistiu = true; setTimeout(() => { this.desistiu = false; this.medidos = 0; }, 45_000); return; }
+    }
+    if (this.media > 19.5 && this.nivel < this.niveis.length - 1) { this.antesMedia = this.media; this.nivel++; this.medir(); this.medidos = 0; }
+  }
+
+  /** Passa uma vez por todas as cenas atrás da tela de entrada, para nenhuma engasgar na estreia. */
+  async aquecer() {
+    await Promise.all([this.perto, this.globo.modelo, ...this.globo.texturas]).catch(() => {});
+    const r = this.render;
+    this.aquecendo = true;
+    r.setPixelRatio(1); r.setSize(96, 96, false);
+    for (const [id, p] of [['inicio', 0], ['enxame', 0.3], ['enxame', 0.95], ['janela', 0.3], ['raiox', 0.2], ['raiox', 0.42], ['raiox', 0.7], ['sombra', 0.5], ['mergulho', 0.7], ['noites', 0], ['aovivo', 0], ['fim', 0.5]]) {
+      this.quadro(0.0001, { de: id, para: null, k: 0, pDe: p, pPara: 0 });
+      await new Promise((ok) => setTimeout(ok));
+    }
+    this.aquecendo = false;
+    this.medir();
   }
 
   bases() {

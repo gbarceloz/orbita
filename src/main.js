@@ -355,7 +355,7 @@ function semRepetir(itens) {
 
 // ---------- entrada: o Sol sobe conforme os arquivos chegam
 let prontos = 0, mostrado = 0, aberto = false;
-const PECAS = 5; // três mapas e dois modelos
+const PECAS = 6; // três mapas, dois modelos e o ensaio das cenas
 const chegou = () => { prontos++; };
 function abrir() {
   if (aberto) return;
@@ -468,7 +468,8 @@ function quadro(agora) {
   if (aberto) palco.abertura = Math.min(1, palco.abertura + dt / (parado ? 0.01 : 3.4));
   const coberto = (onde.de === 'ceu' && c.p > 0.04 && c.sai <= 0) || document.hidden;
   if (coberto) { globo.vivo = false; return; }
-  palco.vigiar(ms);
+  if (palco.aquecendo) return;
+  if (aberto) palco.vigiar(ms);
   palco.quadro(dt, onde);
   document.documentElement.dataset.nivel = palco.nivel;
 
@@ -497,11 +498,12 @@ const SIGLA = { norte: 'N', nordeste: 'NE', leste: 'L', sudeste: 'SE', sul: 'S',
 const contagemTotal = () => Object.values(contagem).reduce((a, b) => a + b, 0);
 
 async function iniciar() {
-  try { palco = new Palco($('globo'), { relogio, aoEscolher: (s) => { escolhido = s; tique(); }, aoCarregar: chegou }); globo = palco.globo; } catch (e) {
+  try { palco = new Palco($('globo'), { relogio, aoEscolher: (s) => { escolhido = s; tique(); }, aoCarregar: chegou }); globo = palco.globo; palco.aquecer().catch(console.error).then(() => { palco.aquecendo = false; chegou(); }); } catch (e) {
     console.error(e);
     document.documentElement.classList.add('sem3d');
     roteiro.medir();
   }
+  document.querySelector('.casas').decode?.().catch(() => {});
   requestAnimationFrame((t) => { ultimo = t; quadro(t); });
   const [local] = await Promise.all([carregarLocal('stations').catch(() => null), carregarCidades()]);
   let salva = null;
